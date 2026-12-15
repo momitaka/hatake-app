@@ -5,15 +5,13 @@ import { renderRegionalSchedule } from './regional-schedule.js';
 import { farmMeta } from './state.js';
 import { getVegMaster } from './veg-master.js';
 
-/** 基礎知識マスタ(published)に行がある野菜はマスタの項目だけを表示する(TSK-82)。
- * マスタに行が無い・取得に失敗した場合は従来どおり手元の basicInfo だけを使う
- * @param {any} veg @returns {{bi:any, veg:any, fromMaster:boolean}} bi=表示に使う基礎知識、fromMaster=マスタの行を使ったか、veg=栽培カレンダー用(マスタの regional_schedule があれば差し替え) */
+/** 基礎知識はマスタ(published)の項目だけを表示する(TSK-82)。
+ * 手元に持つ古いAI生成の basicInfo は使わない(2026-12-15 決定)。マスタに行が無い・取得に失敗した(圏外など)場合は、空の案内を出す
+ * @param {any} veg @returns {{bi:any, veg:any, fromMaster:boolean}} bi=表示に使う基礎知識(無ければnull)、fromMaster=マスタの行を使ったか、veg=栽培カレンダー用(マスタの regional_schedule があれば差し替え) */
 function resolveBasicInfo(veg){
-  const own=(veg&&veg.basicInfo)||null;
   const master=getVegMaster(getVegKey(veg));
   const mb=master&&master.basicInfo;
-  if(!mb)return {bi:own,veg,fromMaster:false};
-  // マスタの項目だけを表示する。手元(古いAI生成)の項目は混ぜない(サイズ・耐性・育成方法・必要資材・育成断面・対策など。レシピ側の対策は農薬名を含むため引き継がない)
+  if(!mb)return {bi:null,veg,fromMaster:false};
   const bi={...mb};
   // 栽培カレンダーは、マスタのものがあればそれ、無くてマスタに時期(seasons)があれば手元の古いカレンダーを使わず時期の文章を出す(マスタ優先)
   if(master.regionalSchedule)return {bi,veg:{...veg,regionalSchedule:master.regionalSchedule},fromMaster:true};
@@ -41,7 +39,7 @@ export function renderBasicTab(el,veg){
   if(!bi){
     const empty=document.createElement('div');
     empty.style.cssText='text-align:center;padding:40px 20px;color:var(--color-text-tertiary);font-size:var(--fs-base)';
-    empty.innerHTML='<i class="ti ti-plant" style="font-size:32px;display:block;margin-bottom:8px"></i>栽培レシピでAI生成すると<br>基礎知識が表示されます';
+    empty.innerHTML='<i class="ti ti-plant" style="font-size:32px;display:block;margin-bottom:8px"></i>この野菜の基礎知識は<br>整備中です';
     wrap.appendChild(empty);el.appendChild(wrap);return;
   }
 
@@ -138,9 +136,9 @@ export function renderBasicTab(el,veg){
   if(s5.children.length>1)wrap.appendChild(s5);
 
   // 病気・害虫。名前は「野菜名＋病気名」のWeb検索リンクにする(スマホで文字選択→検索が面倒なため、ワンタップで調べられるようにする)。
-  // マスタの行がある野菜で病気・害虫が空なら、セクションを消さず「整備中」の案内を出す
+  // 病気・害虫が空ならセクションごと出さない(他の項目と同じ。「整備中」の見出しや案内は出さない)
   const hasPD=(bi.diseases&&bi.diseases.length)||(bi.pests&&bi.pests.length);
-  if(hasPD||resolved.fromMaster){
+  if(hasPD){
     const s6=section(resolved.fromMaster?'病気・害虫':'病気・害虫と対策','ti-bug');
     function diseaseCard(item,typeLabel){
       const card=document.createElement('div');card.style.cssText='border:1px solid var(--color-border-secondary);border-radius:8px;padding:8px 10px;margin-bottom:8px;background:var(--color-background-primary)';
@@ -156,12 +154,8 @@ export function renderBasicTab(el,veg){
       if(item.treatment){const treat=document.createElement('div');treat.style.cssText='font-size:var(--fs-xs);color:#2e7a28';treat.textContent='対策：'+item.treatment;card.appendChild(treat);}
       s6.appendChild(card);
     }
-    if(hasPD){
-      (bi.diseases||[]).forEach(d=>diseaseCard(d,'病気'));
-      (bi.pests||[]).forEach(p=>diseaseCard(p,'害虫'));
-    }else{
-      const pending=document.createElement('div');pending.style.cssText='font-size:var(--fs-sm);color:var(--color-text-tertiary);padding:4px 0';pending.textContent='病気・害虫は整備中です。';s6.appendChild(pending);
-    }
+    (bi.diseases||[]).forEach(d=>diseaseCard(d,'病気'));
+    (bi.pests||[]).forEach(p=>diseaseCard(p,'害虫'));
     wrap.appendChild(s6);
   }
 
