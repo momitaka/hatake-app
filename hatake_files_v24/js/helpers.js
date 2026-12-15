@@ -91,18 +91,24 @@ export function stripPhaseSuffix(name){return name&&name.endsWith('フェーズ'
 export const UNITS=['個','g','kg','袋','束','本'];
 export const SIZE_LABELS=['小','中','大','過大','不良'];
 
-/**
- * 栽培レシピの「種別(野菜キー)」を返す。基礎知識マスタ(veg_basic_info_defaults)を引く鍵。
- * veg.vegKeyがあればそれを使う。無い場合も、veg.idがプリセットIDと一致する既存の野菜
- * (プリセットを初回登録したもの)はそのIDを種別とみなす。それ以外(自由入力など)はnull。
- * 保存データは書き換えない。
- * @param {{id?:string,vegKey?:string}|null|undefined} veg
- * @returns {string|null}
- */
+/** 基礎知識マスタを共有する種別(別名→本体)。トマトは大玉・中玉・ミニで、サイズと1花房の着果数以外は同じなので1つのマスタで持つ(2026-12-15)。表示名・IDは変えない */
+const VEG_KEY_ALIASES={mini_tomato:'tomato'};
+/** 名前で種別を探すときの表記ゆれ(漢字・ひらがな表記→プリセット名)。自由入力でよく使われるものだけ */
+const VEG_NAME_SYNONYMS={'小松菜':'コマツナ','白菜':'ハクサイ','大葉':'オオバ','人参':'ニンジン','大根':'ダイコン','茄子':'ナス','胡瓜':'キュウリ','玉ねぎ':'タマネギ','玉葱':'タマネギ','長ねぎ':'ナガネギ','長ネギ':'ナガネギ','ねぎ':'ナガネギ','里芋':'サトイモ','生姜':'ショウガ','南瓜':'カボチャ','西瓜':'スイカ','落花生':'ラッカセイ','唐辛子':'とうがらし','蕪':'カブ','牛蒡':'ゴボウ','春菊':'シュンギク','水菜':'ミズナ','ほうれん草':'ホウレンソウ','ホウレン草':'ホウレンソウ','じゃがいも':'ジャガイモ','さつまいも':'サツマイモ','とうもろこし':'トウモロコシ','きゅうり':'キュウリ','なす':'ナス','にんじん':'ニンジン','だいこん':'ダイコン'};
+/** @param {string} name @returns {string} 末尾の括弧書きを除き、表記ゆれをプリセット名に寄せた名前(例: トマト(大玉)→トマト、小松菜→コマツナ) */
+function baseVegName(name){const n=String(name||'').replace(/[(（].*[)）]\s*$/,'').trim();return VEG_NAME_SYNONYMS[n]||n;}
+/** 栽培レシピの「種別(野菜キー)」を返す。基礎知識マスタ(veg_basic_info_defaults)を引く鍵。種別の指定→プリセットID→名前の一致(自由入力で登録した野菜用。保存データは書き換えない)の順で決め、別名はマスタ本体のキーに寄せる
+ * @param {any} veg @returns {string|null} */
 export function getVegKey(veg){
   if(!veg)return null;
-  if(veg.vegKey)return veg.vegKey;
-  return veg.id&&PRESET_VEGS.some(p=>p.id===veg.id)?veg.id:null;
+  let key=veg.vegKey||null;
+  if(!key&&veg.id&&PRESET_VEGS.some(p=>p.id===veg.id))key=veg.id;
+  if(!key&&veg.name){
+    const n=baseVegName(veg.name);
+    const hit=PRESET_VEGS.find(p=>baseVegName(p.name)===n);
+    if(hit)key=hit.id;
+  }
+  return key?(VEG_KEY_ALIASES[key]||key):null;
 }
 
 

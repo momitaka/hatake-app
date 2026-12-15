@@ -119,6 +119,7 @@ export function renderBasicTab(el,veg){
   if(bi.continuousCropping)s5.appendChild(row('連作障害',bi.continuousCropping));
   if(bi.harvestSigns)s5.appendChild(row('収穫の目安',bi.harvestSigns));
   if(bi.pollination)s5.appendChild(row('受粉',bi.pollination));
+  if(bi.fruitThinning)s5.appendChild(row('着果数',bi.fruitThinning));
   if(bi.methods&&bi.methods.length){
     const mv=document.createElement('div');mv.style.cssText='display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px';
     bi.methods.forEach(m=>{const chip=document.createElement('div');chip.style.cssText='font-size:var(--fs-xs);padding:2px 8px;border-radius:99px;background:var(--color-background-tertiary);color:var(--color-text-secondary)';chip.textContent=m;mv.appendChild(chip);});
