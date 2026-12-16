@@ -10,6 +10,16 @@ import { _applyLoadedData } from './data-loading.js';
 (function(){
   if(_dataStrategy !== 'session') return; // 個人版はスキップ
 
+  // 会員登録ダイアログの料金表記。金額・無料期間は APP_CONFIG(config/market.json 等)で変更する
+  function subscriptionLabel(){
+    const price = window.APP_CONFIG.subscriptionPriceYen;
+    const months = window.APP_CONFIG.freeTrialMonths;
+    const parts = ['月額' + Number(price).toLocaleString('ja-JP') + '円'];
+    if(months > 0) parts.push(months + 'ヶ月無料');
+    parts.push('いつでも解約OK');
+    return parts.join('・');
+  }
+
   // supabase-js クライアント初期化
   const _sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
   window._sbClient = _sb;
@@ -200,7 +210,7 @@ import { _applyLoadedData } from './data-loading.js';
         const title = document.getElementById('auth-modal-title');
         const sub   = document.getElementById('auth-modal-sub');
         if(title) title.textContent = '会員登録';
-        if(sub)   sub.textContent   = '月額150円・1ヶ月無料・いつでも解約OK';
+        if(sub)   sub.textContent   = subscriptionLabel();
         if(desc)  desc.style.display = 'block';
       }
     });
