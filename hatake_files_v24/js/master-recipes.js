@@ -5,6 +5,7 @@ import { getVegKey, vegIconHtml, FAMILIES, GROW_METHOD_OPTIONS, SEASON_OPTIONS, 
 import { showAlert, showConfirm, showTextPromptDialog } from './dialogs.js';
 import { createScheduleAxis, createScheduleTrack, populateScheduleTrack, addScheduleGrid, addScheduleToday, scrollScheduleToToday } from './regional-schedule.js';
 import { saveLS } from './storage.js';
+import { marketAuth } from './db.js';
 import { permCanEditFarm } from './add-veg.js';
 import { permRequireSupervisor } from './permissions.js';
 import { populateCropSelect } from './grid.js';
@@ -423,8 +424,21 @@ export function renderMasterSaveBar(col,veg){
 
 const SUPABASE_FUNCTION_URL='https://rkubnugczjlsxskomknm.supabase.co/functions/v1/generate-roadmap';
 
+// 個人版(ログイン無し)の暫定策: 管理キーを端末ごとに1回入力してlocalStorageに保存する。
+// マーケット版(ログイン中)はJWTで認証するため管理キーは使わない。マーケット版へ移行したら捨てる。
+const ADMIN_GEN_KEY_LS='hatake_admin_gen_key';
+
 export async function aiGenerate(vegId){
   const veg=masterData.vegMaster[vegId];if(!veg)return;
+  if(!marketAuth.accessToken&&!localStorage.getItem(ADMIN_GEN_KEY_LS)){
+    showTextPromptDialog('AI生成の管理キーを入力','管理キー',key=>{
+      const k=(key||'').trim();
+      if(!k)return;
+      localStorage.setItem(ADMIN_GEN_KEY_LS,k);
+      aiGenerate(vegId);
+    });
+    return;
+  }
   const vegKey=getVegKey(veg);
   const inUse=Object.values(gridState.cells).some(c=>c.crop===vegId);
   const doGenerate=async()=>{
@@ -433,7 +447,9 @@ export async function aiGenerate(vegId){
     try{
       const res=await fetch(SUPABASE_FUNCTION_URL,{
         method:'POST',
-        headers:{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY},
+        headers:marketAuth.accessToken
+          ?{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+marketAuth.accessToken}
+          :{'Content-Type':'application/json','apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY,'x-admin-key':localStorage.getItem(ADMIN_GEN_KEY_LS)||''},
         body:JSON.stringify({
           vegName:veg.name,
           family:veg.family||'',
@@ -444,7 +460,12 @@ export async function aiGenerate(vegId){
           vegKey:vegKey||undefined
         })
       });
-      if(!res.ok){const e=await res.json();throw new Error(e.error||'生成に失敗しました');}
+      if(!res.ok){
+        const e=await res.json().catch(()=>({}));
+        // 管理キーが誤り/変更された場合は保存済みキーを消し、次回あらためて入力を促す
+        if(res.status===401&&!marketAuth.accessToken)localStorage.removeItem(ADMIN_GEN_KEY_LS);
+        throw new Error(e.error||'生成に失敗しました');
+      }
       const data=await res.json();
       if(!data.phases||!data.phases.length)throw new Error('工程表データが空です');
       data.phases.forEach((p,pi)=>{

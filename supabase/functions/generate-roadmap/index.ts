@@ -1,9 +1,50 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-};
+// 呼び出しを許可するオリジン（本番とローカル開発）。それ以外のブラウザからはCORSで弾く。
+const ALLOWED_ORIGINS = ['https://hatake-app-nu.vercel.app', 'http://localhost:8080'];
+
+function corsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get('Origin') || '';
+  return {
+    'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0],
+    'Vary': 'Origin',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-admin-key',
+  };
+}
+
+// 定数時間比較（長さが違っても先頭から全バイトを見る）
+function safeEqual(a: string, b: string): boolean {
+  const ea = new TextEncoder().encode(a);
+  const eb = new TextEncoder().encode(b);
+  let diff = ea.length ^ eb.length;
+  for (let i = 0; i < Math.max(ea.length, eb.length); i++) diff |= (ea[i] ?? 0) ^ (eb[i] ?? 0);
+  return diff === 0;
+}
+
+// AI利用料を守るための呼び出し元確認。
+//  - マーケット版: ログイン中ユーザーのJWTを検証し、users.role が platform_admin のときだけ許可
+//  - 個人版(ログイン無し)の暫定策: x-admin-key ヘッダを環境シークレット ADMIN_GEN_KEY と照合
+// 許可されれば null、拒否なら理由つきの {status, error} を返す。
+async function authorize(req: Request): Promise<{ status: number; error: string } | null> {
+  const adminKeyHeader = req.headers.get('x-admin-key');
+  if (adminKeyHeader) {
+    const expected = Deno.env.get('ADMIN_GEN_KEY') || '';
+    if (expected && safeEqual(adminKeyHeader, expected)) return null;
+    return { status: 401, error: '管理キーが正しくありません' };
+  }
+
+  const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!jwt) return { status: 401, error: '認証が必要です' };
+  const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
+  const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
+  const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+  const { data: { user }, error: userErr } = await createClient(SUPABASE_URL, ANON_KEY).auth.getUser(jwt);
+  if (userErr || !user) return { status: 401, error: '認証に失敗しました' };
+  const { data: row } = await createClient(SUPABASE_URL, SERVICE_ROLE_KEY)
+    .from('users').select('role').eq('auth_uid', user.id).maybeSingle();
+  if (row?.role !== 'platform_admin') return { status: 403, error: 'この操作は管理者のみ可能です' };
+  return null;
+}
 
 // AIが定植/種まきタスクと同じdayを他のタスクにも付与してしまうと、
 // manage.js側の相対日数表示（task.day - 基準タスクのday）で「0日」が
@@ -24,11 +65,20 @@ function dedupePivotDay(phases: { tasks: { day: number; milestone?: string }[] }
 }
 
 Deno.serve(async (req) => {
+  const CORS_HEADERS = corsHeaders(req);
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: CORS_HEADERS });
   }
 
   try {
+    const denied = await authorize(req);
+    if (denied) {
+      return new Response(JSON.stringify({ error: denied.error }), {
+        status: denied.status,
+        headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+      });
+    }
+
     const { vegName, family, growMethod, season, region, referenceUrl, vegKey: rawVegKey } = await req.json();
 
     // 種別(野菜キー)が無い自由入力は、基礎知識の既定値表(veg_basic_info_defaults)を読み書きしない。
