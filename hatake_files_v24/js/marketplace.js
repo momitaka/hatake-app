@@ -7,10 +7,10 @@ import { _openAddVegFromPurchase } from './add-veg.js';
 import { renderGrid } from './grid.js';
 
 let _marketReturnScreenId=null,_marketSelectedRecipe=null;
-function _ytThumbUrl(url){
-  if(!url)return null;
-  const m=url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([a-zA-Z0-9_-]{6,})/);
-  return m?('https://img.youtube.com/vi/'+m[1]+'/hqdefault.jpg'):null;
+// サムネイルは監修者が登録した画像URL(recipes.thumbnail_url)のみ使う。
+// 動画URLからYouTubeのサムネイルを作ると、購入前に動画IDが露出するため(TSK-77)。
+function _thumbUrl(url){
+  return (typeof url==='string'&&/^https:\/\/[^\s"'<>]+$/.test(url))?url:null;
 }
 // 表示用の見積り価格（セール中かどうかをクライアント側でも判定）。
 // 実際の課金額は purchase-recipe Edge Function がサーバー側で同じロジックを
@@ -51,7 +51,7 @@ export async function renderMarketList(){
   const el=document.getElementById('market-list-items');
   el.innerHTML='<div style="text-align:center;color:var(--color-text-tertiary);font-size:var(--fs-sm);padding:20px 0">読み込み中...</div>';
   try{
-    const res=await fetch(SUPABASE_URL+'/rest/v1/recipes?is_published=eq.true&select=id,name,emoji,family,price_jpy,sale_price_jpy,sale_starts_at,sale_ends_at,reference_video_url,creators(name,avatar_emoji)&order=created_at.desc',{
+    const res=await fetch(SUPABASE_URL+'/rest/v1/recipes?is_published=eq.true&select=id,name,emoji,family,price_jpy,sale_price_jpy,sale_starts_at,sale_ends_at,thumbnail_url,creators(name,avatar_emoji)&order=created_at.desc',{
       headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY}
     });
     if(!res.ok)throw new Error('recipes fetch failed: '+res.status);
@@ -77,7 +77,7 @@ export async function renderMarketList(){
     }
     rows.forEach(r=>{
       const card=document.createElement('div');card.className='market-card';
-      const thumb=_ytThumbUrl(r.reference_video_url);
+      const thumb=_thumbUrl(r.thumbnail_url);
       const creatorName=(r.creators&&r.creators.name)||'';
       const priceLabel=ownedIds.has(r.id)?'<span class="market-owned">購入済み</span>':`<span class="market-price">${_effectivePrice(r)}円</span>`;
       card.innerHTML=`<div class="market-thumb">${thumb?`<img src="${thumb}">`:''}<span class="market-play"><i class="ti ti-player-play"></i></span></div><div style="min-width:0;flex:1"><div style="font-size:var(--fs-sm);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${r.name}</div><div style="font-size:var(--fs-xs);color:var(--color-text-tertiary);margin:3px 0">${creatorName}</div>${priceLabel}</div>`;
@@ -92,7 +92,7 @@ export async function renderMarketList(){
 export function renderMarketDetail(){
   const r=_marketSelectedRecipe;if(!r)return;
   const el=document.getElementById('market-detail-content');
-  const thumb=_ytThumbUrl(r.reference_video_url);
+  const thumb=_thumbUrl(r.thumbnail_url);
   const creatorName=(r.creators&&r.creators.name)||'';
   el.innerHTML=`<div class="market-detail-thumb">${thumb?`<img src="${thumb}">`:''}<span class="market-play"><i class="ti ti-player-play"></i></span></div>
     <div style="text-align:center;margin-bottom:12px">
