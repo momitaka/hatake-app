@@ -5,7 +5,7 @@
   "splashImage": "",
   "topIllustration": "",
   "supabaseTable": "user_records",
-  "subscriptionPriceYen": 150,
+  "subscriptionPriceYen": 220,
   "freeTrialMonths": 1,
   "freeDataStrategy": "session"
 }
