@@ -6,7 +6,6 @@
 export const SUPABASE_URL='https://rkubnugczjlsxskomknm.supabase.co';
 export const SUPABASE_ANON_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJrdWJudWdjempsc3hza29ta25tIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE5NjEzODgsImV4cCI6MjA5NzUzNzM4OH0.JaLpL82VNtoBMXXjJXIdv0k8ZJH2yOIeKGg4s8vU310';
 // v25: 設定ファイルから読み込む値（APP_CONFIG が確定するまでデフォルト値で動作）
-export const ADMIN_PASSWORD=(window.APP_CONFIG&&window.APP_CONFIG.adminPassword)||'hatake2026';
 export const IS_DEV=new URLSearchParams(location.search).get('dev')==='1';
 const _cfgLsKey=(window.APP_CONFIG&&window.APP_CONFIG.lsKey)||'hatake_v21';
 export const LS_KEY=IS_DEV?_cfgLsKey+'_dev':_cfgLsKey;

@@ -4,7 +4,7 @@ import { seedStorage, mockSupabase, dismissSplash, clickGridCell, SEED_VEG } fro
 test.describe('区画登録ダイアログ', () => {
   test.beforeEach(async ({ page }) => {
     await mockSupabase(page);
-    await seedStorage(page, { admin: true });
+    await seedStorage(page);
     await page.goto('/hatake_v26.html');
     await dismissSplash(page);
   });

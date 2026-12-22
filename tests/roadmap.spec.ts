@@ -4,7 +4,7 @@ import { seedStorage, mockSupabase, dismissSplash, openManageScreen } from './he
 test.describe('ロードマップ・タスク記録', () => {
   test.beforeEach(async ({ page }) => {
     await mockSupabase(page);
-    await seedStorage(page, { admin: false }); // タスク記録は閲覧モードでも可
+    await seedStorage(page); // タスク記録は閲覧モードでも可
     await page.goto('/hatake_v26.html');
     await dismissSplash(page);
     await openManageScreen(page);
