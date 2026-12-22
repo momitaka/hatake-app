@@ -172,7 +172,9 @@ export function getPivotInfo(sid,cropId){
   const all=v.phases.flatMap(p=>p.tasks);
   const pivotTask=all.find(t=>t.milestone==='sowing')||all.find(t=>t.milestone==='planting');
   const pivotDay=pivotTask?pivotTask.day:0;
-  const pivotDate=pivotTask?getMilestoneDate(sid,cropId,pivotTask.milestone):null;
+  // 同じmilestoneのタスクが複数あっても、基準にしたタスク自身の実施日だけを使う（別タスクの日付を基準日にすると全予定がずれる・TSK-16）
+  const pivotDone=pivotTask?getTaskState(sid,pivotTask.id).doneDates:[];
+  const pivotDate=pivotDone.length?dispToISO(pivotDone[0].date):null;
   const seg=segData.segs[sid];
   const baseDate=pivotDate||(seg&&seg.plantDate)||null;
   return{pivotDay,baseDate};
