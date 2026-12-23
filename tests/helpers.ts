@@ -2,7 +2,8 @@ import { Page } from '@playwright/test';
 
 export const SEED_VEG_ID = 'veg_tomato_test';
 export const SEED_SEG_ID = 's_0_0_test';
-export const ADMIN_PASSWORD = 'hatake2026';
+// supabase-jsがlocalStorageに持つセッションのキー
+const AUTH_KEY = 'sb-rkubnugczjlsxskomknm-auth-token';
 
 export const SEED_VEG = {
   id: SEED_VEG_ID,
@@ -55,19 +56,36 @@ export const SEED_DATA = {
   farmName: 'テストファーム',
 };
 
-export async function seedStorage(page: Page, opts: { admin?: boolean } = {}) {
-  await page.addInitScript(({ data, admin }) => {
+/** 本人がログイン済みの状態にして、端末のデータを用意する */
+export async function seedStorage(page: Page) {
+  await page.addInitScript(({ data, authKey }) => {
     localStorage.setItem('hatake_v21', JSON.stringify(data));
     localStorage.setItem('hatake_v21_icons', '{}');
-    if (admin) localStorage.setItem('hatake_admin', '1');
-    else localStorage.removeItem('hatake_admin');
-  }, { data: SEED_DATA, admin: opts.admin ?? false });
+    localStorage.setItem(authKey, JSON.stringify({
+      access_token: 'test-token', refresh_token: 'test-refresh', token_type: 'bearer',
+      expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: { id: '00000000-0000-0000-0000-000000000000', email: 'owner@example.test' },
+    }));
+  }, { data: SEED_DATA, authKey: AUTH_KEY });
 }
 
-export async function mockSupabase(page: Page) {
+/**
+ * Supabaseへの通信を差し替える。app_dataの行は cloud.data（省略時は端末と同じSEED_DATA）。
+ * cloud.patchRows=0 で「0件更新」（RLSでの拒否や別端末の更新）を再現する。
+ */
+export async function mockSupabase(page: Page, cloud: { data?: object; patchRows?: number; getRows?: number; patched?: string[] } = {}) {
   // **/supabase.co/** doesn't match https://xxx.supabase.co/... (dot before supabase.co, not slash)
   await page.route('**/*', async route => {
-    const url = route.request().url();
+    const request = route.request();
+    const url = request.url();
+    if (url.includes('/rest/v1/app_data')) {
+      const row = { data: cloud.data ?? SEED_DATA, updated_at: '2026-01-01T00:00:00+00:00' };
+      if (request.method() === 'PATCH') {
+        cloud.patched?.push(request.postData() ?? '');
+        return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((cloud.patchRows ?? 1) ? [row] : []) });
+      }
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify((cloud.getRows ?? 1) ? [row] : []) });
+    }
     if (url.includes('supabase.co') || url.includes('functions/v1')) {
       return route.fulfill({ status: 200, body: '[]' });
     }
@@ -81,21 +99,6 @@ export async function dismissSplash(page: Page) {
     await splash.click();
     await splash.waitFor({ state: 'hidden', timeout: 2000 });
   }
-}
-
-/**
- * 設定パネルを経由して管理者ログイン。
- * #btn-settings は screen-register 内にあるため、グリッド画面のときのみ使用可能。
- */
-export async function loginAsAdmin(page: Page) {
-  await page.locator('#btn-settings').click();
-  await page.locator('#dlg-settings').waitFor({ state: 'visible' });
-  await page.locator('#s-admin-pw').fill(ADMIN_PASSWORD);
-  await page.locator('#btn-admin-login').click();
-  // v26: alert()ではなく独自モーダル(#dlg-custom-alert)に置き換わっている
-  await page.locator('#dlg-custom-alert-ok').click();
-  await page.locator('#btn-close-settings').click();
-  await page.waitForTimeout(200);
 }
 
 /**

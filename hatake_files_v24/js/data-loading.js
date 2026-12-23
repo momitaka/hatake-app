@@ -17,6 +17,7 @@ export function _applyLoadedData(loaded){
     /** @type {HTMLInputElement} */ (document.getElementById('s-weather-lat')).value=farmMeta.lat!=null?String(farmMeta.lat):'';
     /** @type {HTMLInputElement} */ (document.getElementById('s-weather-lng')).value=farmMeta.lng!=null?String(farmMeta.lng):'';
     /** @type {HTMLSelectElement} */ (document.getElementById('s-farm-region')).value=farmMeta.region||'';
+    /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name="farm-font"]')).forEach(r=>{r.checked=(r.value===farmMeta.font);});
     updateFarmNameDisplay();
     buildSegs();
     renderGrid();

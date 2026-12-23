@@ -478,6 +478,32 @@ body{
   </div>
 </div>
 
+<!-- TSK-115/116: 個人版のログイン画面。表示の切り替えはjs/owner-gate.js -->
+<div id="dlg-owner" style="display:none;position:fixed;inset:0;z-index:199;background:#f5f5f0;align-items:center;justify-content:center;padding:16px;overflow-y:auto">
+  <div style="background:#fff;color:#1a1915;border-radius:16px;padding:24px 20px;width:100%;max-width:360px;box-shadow:0 8px 32px rgba(0,0,0,0.12)">
+    <div style="font-size:17px;font-weight:700;margin-bottom:8px">私の畑</div>
+    <div id="owner-msg" style="font-size:var(--fs-sm);line-height:1.6;margin-bottom:14px"></div>
+    <form id="owner-login-form" style="display:none">
+      <input type="email" id="owner-email" name="username" autocomplete="username" required placeholder="メールアドレス" style="width:100%;padding:10px 12px;border:1px solid #d0cfc8;border-radius:8px;font-size:16px;box-sizing:border-box;margin-bottom:10px">
+      <input type="password" id="owner-password" name="password" autocomplete="current-password" required placeholder="パスワード" style="width:100%;padding:10px 12px;border:1px solid #d0cfc8;border-radius:8px;font-size:16px;box-sizing:border-box;margin-bottom:10px">
+      <button type="submit" style="width:100%;padding:12px;background:#5aad4e;color:#fff;border:none;border-radius:99px;font-size:var(--fs-base);font-weight:600;cursor:pointer;margin-bottom:10px">ログイン</button>
+      <button type="button" id="owner-send-code" style="width:100%;padding:8px;background:none;border:none;color:#2e7a28;font-size:var(--fs-sm);cursor:pointer;text-decoration:underline">メールのコードでログイン（初回・パスワードを忘れた時）</button>
+    </form>
+    <form id="owner-code-form" style="display:none">
+      <input type="text" id="owner-code" inputmode="numeric" autocomplete="one-time-code" required placeholder="ログインコード" style="width:100%;padding:10px 12px;border:1px solid #d0cfc8;border-radius:8px;font-size:16px;box-sizing:border-box;margin-bottom:10px">
+      <button type="submit" style="width:100%;padding:12px;background:#5aad4e;color:#fff;border:none;border-radius:99px;font-size:var(--fs-base);font-weight:600;cursor:pointer;margin-bottom:10px">コードを確認してログイン</button>
+      <button type="button" id="owner-code-back" style="width:100%;padding:8px;background:none;border:none;color:#2e7a28;font-size:var(--fs-sm);cursor:pointer;text-decoration:underline">パスワードでのログインに戻る</button>
+    </form>
+    <button type="button" id="owner-reload" style="display:none;width:100%;padding:12px;background:#5aad4e;color:#fff;border:none;border-radius:99px;font-size:var(--fs-base);font-weight:600;cursor:pointer;margin-bottom:10px">再読み込み</button>
+    <button type="button" id="owner-gate-logout" style="display:none;width:100%;padding:8px;background:none;border:none;color:#2e7a28;font-size:var(--fs-sm);cursor:pointer;text-decoration:underline">ログアウト</button>
+    <div id="owner-note" style="font-size:var(--fs-xs);color:#a33;min-height:18px;margin-top:6px"></div>
+  </div>
+</div>
+<div id="owner-save-error" role="alert" style="display:none;position:fixed;left:0;right:0;bottom:0;z-index:10002;background:#c62828;color:#fff;padding:12px 16px;align-items:center;justify-content:space-between;gap:12px;font-size:var(--fs-sm)">
+  <span>まだ保存できていません。画面を閉じずに、通信できる場所で再試行してください。</span>
+  <button type="button" id="owner-retry" style="flex-shrink:0;background:#fff;color:#c62828;border:none;border-radius:99px;padding:8px 16px;font-weight:600;cursor:pointer">再試行</button>
+</div>
+
 <!-- v25: 認証モーダル（サブスク登録・ログイン共用） -->
 <div id="dlg-auth" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,0.5);align-items:center;justify-content:center;padding:16px">
   <div style="background:#fff;border-radius:16px;padding:24px 20px;width:100%;max-width:360px;box-shadow:0 8px 32px rgba(0,0,0,0.2)">
@@ -595,9 +621,15 @@ body{
     <div id="dlg-settings" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.3);z-index:200;align-items:flex-start;justify-content:center;padding-top:56px">
       <div class="settings-panel" style="width:min(400px,92vw);max-height:80vh;overflow-y:auto;margin:0">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px"><span style="font-size:var(--fs-base);font-weight:600;color:var(--color-text-primary)">設定</span><button class="btn" id="btn-close-settings"><i class="ti ti-x"></i>閉じる</button></div>
-        <div class="settings-section-label admin-pw-only">管理者モード</div>
-        <div class="settings-row admin-pw-only"><input type="password" id="s-admin-pw" placeholder="管理者パスワード" style="flex:1;padding:6px 8px;border-radius:var(--border-radius-md);border:0.5px solid var(--color-border-secondary);background:var(--color-background-primary);color:var(--color-text-primary)"><button class="btn" id="btn-admin-login">ログイン</button></div>
-        <div id="admin-status" class="admin-pw-only" style="font-size:var(--fs-xs);margin-bottom:8px;color:var(--color-text-tertiary)">閲覧モード</div>
+        <div class="settings-section-label admin-pw-only">アカウント</div>
+        <div id="owner-account-email" class="admin-pw-only" style="font-size:var(--fs-xs);margin-bottom:6px;color:var(--color-text-tertiary);word-break:break-all"></div>
+        <form id="owner-password-form" class="settings-row admin-pw-only">
+          <input type="email" id="owner-password-username" autocomplete="username" readonly tabindex="-1" aria-hidden="true" style="position:absolute;opacity:0;width:1px;height:1px;pointer-events:none">
+          <input type="password" id="owner-new-password" autocomplete="new-password" minlength="8" required placeholder="新しいパスワード" style="flex:1;min-width:0;font-size:var(--fs-base);padding:6px 8px;border-radius:var(--border-radius-md);border:0.5px solid var(--color-border-secondary)">
+          <button type="submit" class="btn">パスワードを設定</button>
+        </form>
+        <div id="owner-password-note" class="admin-pw-only" style="font-size:var(--fs-xs);margin:4px 0;color:var(--color-text-tertiary)"></div>
+        <div class="settings-row admin-pw-only"><button type="button" class="btn" id="owner-logout">この端末でログアウト</button></div>
         <hr class="divider" style="margin:10px 0">
         <div class="settings-section-label farm-settings-only">農園名</div>
         <div class="settings-row farm-settings-only"><input type="text" id="s-farm-name" placeholder="例：我が家の畑" style="flex:1;font-size:var(--fs-base);padding:6px 8px;border-radius:var(--border-radius-md);border:0.5px solid var(--color-border-secondary);background:var(--color-background-primary);color:var(--color-text-primary)"><button class="btn" id="btn-save-farm-name">保存</button></div>
@@ -945,7 +977,6 @@ body{
     supabaseTable: 'app_data',
     dbId: 'main',
     lsKey: 'hatake_v21',
-    adminPassword: 'hatake2026',
     subscriptionPriceYen: 220, // 会員登録ダイアログに表示する月額(税込・円)。金額を変える時はここか config/market.json を修正
     freeTrialMonths: 1,        // 無料お試し期間(ヶ月)。0なら「無料」表記を出さない
     freeDataStrategy: 'localStorage' // 'localStorage' = 個人版 / 'session' = マーケットプレイス版
@@ -1033,8 +1064,9 @@ body{
 <script type="module" src="js/regional-schedule.js"></script>
 <script type="module" src="js/basic-tab.js"></script>
 <script type="module" src="js/auth.js"></script>
+<script type="module" src="js/owner-gate.js"></script>
 <script type="module">
-import { SUPABASE_URL, SUPABASE_ANON_KEY, ADMIN_PASSWORD, IS_DEV, LS_KEY, DB_ID, SUPABASE_TABLE, permState, masterData, segData, gridState, dragState, farmMeta, navState, addVegState } from './js/state.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, IS_DEV, LS_KEY, DB_ID, SUPABASE_TABLE, permState, masterData, segData, gridState, dragState, farmMeta, navState, addVegState } from './js/state.js';
 import { K, todayISO, initDateSelects, getDateFromSelects, todayDisp, isoFull, isoShort, daysBetween } from './js/date-utils.js';
 import { dispToISO, showMilestoneDialog, showConfirm, showAlert, showTaskDateDialog } from './js/dialogs.js';
 import { vegIconHtml, FAMILIES, MAJOR_STATUS, UNITS, ALL_ICONS, TOMATO_SAMPLE } from './js/helpers.js';

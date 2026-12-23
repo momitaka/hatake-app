@@ -10,8 +10,6 @@
   "supabaseTable": "app_data",
   "dbId": "main",
   "lsKey": "hatake_v21",
-  "adminPassword": "hatake2026",
-  "autoAdmin": false,
   "freeDataStrategy": "localStorage",
   "channelId": "default"
 }

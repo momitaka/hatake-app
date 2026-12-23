@@ -6,13 +6,12 @@
  *
  * テスト区分:
  *   - 管理者モード: ライフサイクル全体が操作可能
- *   - 閲覧モード: タスク記録のみ可能、登録/完了操作はブロック
  */
 
 import { test, expect } from '@playwright/test';
 import {
   seedStorage, mockSupabase, dismissSplash,
-  loginAsAdmin, openManageScreen, clickGridCell,
+  openManageScreen, clickGridCell,
   SEED_VEG, SEED_SEG_ID,
 } from './helpers';
 
@@ -25,7 +24,7 @@ test.describe('管理者ライフサイクル', () => {
   test.describe('既存区画の操作', () => {
     test.beforeEach(async ({ page }) => {
       await mockSupabase(page);
-      await seedStorage(page, { admin: true });
+      await seedStorage(page);
       await page.goto('/hatake_v26.html');
       await dismissSplash(page);
     });
@@ -112,17 +111,18 @@ test.describe('管理者ライフサイクル', () => {
   // ─── 区画登録からのフルライフサイクル ───
   test.describe('区画登録から完了まで（エンドツーエンド）', () => {
     test.beforeEach(async ({ page }) => {
-      await mockSupabase(page);
-      // 空グリッドからスタート（cells なし）
-      await page.addInitScript(({ veg }) => {
-        localStorage.setItem('hatake_v21', JSON.stringify({
-          cells: {}, COLS: 8, ROWS: 6,
-          vegMaster: { [veg.id]: veg },
-          segTasks: {}, actionLogs: {}, harvestLogs: {},
-          segSummaryMemo: {}, archivedSegs: {},
-        }));
-        localStorage.setItem('hatake_admin', '1');
-      }, { veg: { ...SEED_VEG } });
+      // 空グリッドからスタート（cells なし）。クラウド側の行も同じ内容にする
+      const empty = {
+        cells: {}, COLS: 8, ROWS: 6,
+        vegMaster: { [SEED_VEG.id]: SEED_VEG },
+        segTasks: {}, actionLogs: {}, harvestLogs: {},
+        segSummaryMemo: {}, archivedSegs: {},
+      };
+      await mockSupabase(page, { data: empty });
+      await seedStorage(page);
+      await page.addInitScript((data) => {
+        localStorage.setItem('hatake_v21', JSON.stringify(data));
+      }, empty);
       await page.goto('/hatake_v26.html');
       await dismissSplash(page);
     });
@@ -165,49 +165,5 @@ test.describe('管理者ライフサイクル', () => {
       await page.locator('#btn-open-archive').click();
       await expect(page.locator('.archive-card').first()).toContainText(SEED_VEG.name);
     });
-  });
-});
-
-// ─────────────────────────────────────────────────────────
-// 閲覧モード: ライフサイクル権限チェック
-// ─────────────────────────────────────────────────────────
-test.describe('閲覧モード: ライフサイクル権限', () => {
-  test.beforeEach(async ({ page }) => {
-    await mockSupabase(page);
-    await seedStorage(page, { admin: false });
-    await page.goto('/hatake_v26.html');
-    await dismissSplash(page);
-  });
-
-  test('空きセルクリックで区画登録できない', async ({ page }) => {
-    await clickGridCell(page, 1, 0);
-    await page.waitForTimeout(500);
-    await expect(page.locator('#dlg-register')).toBeHidden();
-  });
-
-  test('タスク記録は閲覧モードでも可能', async ({ page }) => {
-    await openManageScreen(page);
-    await page.locator('.tab-btn').filter({ hasText: '工程表' }).click();
-    await page.locator('.task-cb').first().check();
-    await expect(page.locator('#dlg-task-date')).toBeVisible({ timeout: 3000 });
-    await page.locator('#dlg-task-date .btn-primary').click();
-    await expect(page.locator('.task-date-chip').first()).toBeVisible();
-  });
-
-  test('管理の完了ボタン（ツールバー）が非表示', async ({ page }) => {
-    await openManageScreen(page);
-    await expect(page.locator('#btn-complete-manage')).toBeHidden();
-  });
-
-  test('作業ログタブは閲覧可能（作業記録が見える）', async ({ page }) => {
-    await openManageScreen(page);
-    await page.locator('.tab-btn').filter({ hasText: '作業ログ' }).click();
-    // タブは開ける（エラーが出ない）
-    await expect(page.locator('.tab-btn.active')).toContainText('作業ログ');
-  });
-
-  test('過去データ（アーカイブ）は閲覧モードでも閲覧可能', async ({ page }) => {
-    await page.locator('#btn-open-archive').click();
-    await expect(page.locator('#screen-archive')).toBeVisible();
   });
 });

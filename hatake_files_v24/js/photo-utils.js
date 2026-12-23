@@ -1,16 +1,17 @@
 // @ts-check
 // ===== TSK-58: 収穫ログ写真の圧縮・Supabase Storageアップロード/削除 =====
-// 個人版はanonキー、マーケット版はログインユーザーのアクセストークンで
+// 個人版は本人の、マーケット版はログインユーザーのアクセストークンで
 // Supabase Storage REST APIを直接叩く（db.jsのfetch方式に合わせ、supabase-jsクライアントは使わない）。
 import { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_TABLE, DB_ID } from './state.js';
-import { marketAuth } from './db.js';
+import { marketAuth, waitForSave } from './db.js';
+import { IS_OWNER_MODE, getOwnerSession } from './owner-session.js';
 
 const BUCKET='harvest-photos';
 const MAX_DIM=1280;
 const JPEG_QUALITY=0.7;
 
-/** @returns {string} このリクエストで使うBearerトークン */
-function _authToken(){return SUPABASE_TABLE==='app_data'?SUPABASE_ANON_KEY:(marketAuth.accessToken||SUPABASE_ANON_KEY)}
+/** @returns {Promise<string>} このリクエストで使うBearerトークン */
+async function _authToken(){return IS_OWNER_MODE?((await getOwnerSession()).token||''):(marketAuth.accessToken||SUPABASE_ANON_KEY)}
 /** @returns {string|null} バケット内の自分のスコープ（パス先頭2階層）。マーケット版で未ログインならnull */
 function _scopePrefix(){
   if(SUPABASE_TABLE==='app_data')return `app_data/${DB_ID}`;
@@ -49,7 +50,7 @@ export async function uploadHarvestPhoto(segKey,harvestId,file){
     const path=`${scope}/${segKey}/${harvestId}.jpg`;
     const res=await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`,{
       method:'POST',
-      headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+_authToken(),'Content-Type':'image/jpeg','x-upsert':'true'},
+      headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+await _authToken(),'Content-Type':'image/jpeg','x-upsert':'true'},
       body:blob
     });
     if(!res.ok){console.error('harvest photo upload failed',res.status,await res.text().catch(()=>''));return null;}
@@ -65,7 +66,7 @@ export async function uploadTaskPhoto(segKey,taskId,slot,file){
     const path=`${scope}/${segKey}/${taskId}_${slot}.jpg`;
     const res=await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`,{
       method:'POST',
-      headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+_authToken(),'Content-Type':'image/jpeg','x-upsert':'true'},
+      headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+await _authToken(),'Content-Type':'image/jpeg','x-upsert':'true'},
       body:blob
     });
     if(!res.ok){console.error('task photo upload failed',res.status,await res.text().catch(()=>''));return null;}
@@ -79,7 +80,7 @@ export async function getHarvestPhotoUrl(path){
   try{
     const res=await fetch(`${SUPABASE_URL}/storage/v1/object/sign/${BUCKET}/${path}`,{
       method:'POST',
-      headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+_authToken(),'Content-Type':'application/json'},
+      headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+await _authToken(),'Content-Type':'application/json'},
       body:JSON.stringify({expiresIn:3600})
     });
     if(!res.ok)return null;
@@ -91,10 +92,12 @@ export async function getHarvestPhotoUrl(path){
 /** @param {string} path 写真を1枚削除する（存在しなくてもエラーにしない） */
 export async function deleteHarvestPhoto(path){
   if(!path)return;
+  // データ側の参照が残ったまま写真だけ消えないよう、保存できていない時は消さない
+  if(IS_OWNER_MODE&&!(await waitForSave()))return;
   try{
     await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`,{
       method:'DELETE',
-      headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+_authToken()}
+      headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+await _authToken()}
     });
   }catch(e){console.error('harvest photo delete error',e);}
 }
@@ -102,10 +105,11 @@ export async function deleteHarvestPhoto(path){
 /** @param {string} segKey 代表segId配下の写真を一括削除する。区画の登録削除（連携なし）時のクリーンアップ用 */
 export async function deleteHarvestPhotosForSeg(segKey){
   const scope=_scopePrefix();if(!scope)return;
+  if(IS_OWNER_MODE&&!(await waitForSave()))return;
   try{
     const listRes=await fetch(`${SUPABASE_URL}/storage/v1/object/list/${BUCKET}`,{
       method:'POST',
-      headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+_authToken(),'Content-Type':'application/json'},
+      headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+await _authToken(),'Content-Type':'application/json'},
       body:JSON.stringify({prefix:`${scope}/${segKey}/`})
     });
     if(!listRes.ok)return;
@@ -114,7 +118,7 @@ export async function deleteHarvestPhotosForSeg(segKey){
     if(!paths.length)return;
     await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}`,{
       method:'DELETE',
-      headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+_authToken(),'Content-Type':'application/json'},
+      headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+await _authToken(),'Content-Type':'application/json'},
       body:JSON.stringify({prefixes:paths})
     });
   }catch(e){console.error('harvest photo bulk delete error',e);}

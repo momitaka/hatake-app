@@ -104,7 +104,7 @@ npm run typecheck   # tsc --noEmit
 # ローカルサーバー起動
 cd /Users/momi/claude/hatake_app/hatake_files_v24
 python3 -m http.server 8080
-# 個人版: http://localhost:8080/hatake_v26.html
+# 個人版: http://localhost:8080/hatake_v26.html?dev=1 （本人のログインが必要。?dev=1無しは本番データ）
 # マーケットプレイス版: http://localhost:8080/hatake_v26.html?config=market
 
 # デプロイ（push で Vercel 自動デプロイ）
@@ -148,7 +148,7 @@ git push origin main
 
 | テーブル | 状態 | 用途 |
 |---|---|---|
-| `app_data` | ✅ 稼働中 | 個人版データ（**触らない**） |
+| `app_data` | ✅ 稼働中 | 個人版データ（**触らない**）。本人のログインのみ読み書き可（TSK-115。匿名アクセスの遮断は`20261223020000`の適用後） |
 | `creators` | ✅ 稼働中 | 監修者（チャンネル）情報 |
 | `users` | ✅ 稼働中 | 会員アカウント・ロール管理（ログイン＝会員＝サブスク） |
 | `recipes` | ✅ 稼働中 | 監修者が管理する共有マスターレシピ |

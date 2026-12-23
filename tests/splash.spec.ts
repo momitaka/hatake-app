@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { mockSupabase, dismissSplash } from './helpers';
+import { seedStorage, mockSupabase, dismissSplash } from './helpers';
 
 test.describe('スプラッシュ画面', () => {
   test.beforeEach(async ({ page }) => {
     await mockSupabase(page);
+    await seedStorage(page);
     await page.goto('/hatake_v26.html');
   });
 
