@@ -60,15 +60,39 @@ export function getLinkedSids(sid){
 function cloneVal(v){return v!=null?JSON.parse(JSON.stringify(v)):v}
 /** @param {string|{date:string,memo?:string}} raw 実施日1件を{date,memo}形式に正規化する（旧データはdateのみの文字列で保存されているため、そちらにも対応） @returns {{date:string,memo:string}} */
 function normDoneDate(raw){return typeof raw==='string'?{date:raw,memo:''}:{date:(raw&&raw.date)||'',memo:(raw&&raw.memo)||''}}
+const MEMO_SEP='\n---\n';
+/** 連携で2つの記録をまとめる時のメモの統合。どちらの内容も残し、同じ内容は重ねない @param {string} [a] @param {string} [b] @returns {string} */
+function mergeMemo(a,b){
+  const x=a||'',y=b||'';
+  if(!x||!y)return x||y;
+  const have=x.split(MEMO_SEP);
+  return [x,...y.split(MEMO_SEP).filter(part=>!have.includes(part))].join(MEMO_SEP);
+}
+/** 収穫記録をまとめる。解除で複製された同じ記録(id・日付・量が同じ)は1件にする。写真が別々の時は両方残す @param {any[]} a @param {any[]} b */
+function mergeHarvestLogs(a,b){
+  const out=a.map(h=>({...h}));
+  const sameRecord=(/** @type {any} */p,/** @type {any} */q)=>p.date===q.date&&p.amount===q.amount&&p.unit===q.unit&&JSON.stringify(p.sizes||[])===JSON.stringify(q.sizes||[]);
+  b.forEach(h=>{
+    const dup=out.find(x=>x.id===h.id);
+    if(!dup){out.push(h);return;}
+    if(sameRecord(dup,h)&&(!dup.photoPath||!h.photoPath||dup.photoPath===h.photoPath)){
+      const memo=mergeMemo(dup.memo,h.memo);if(memo)dup.memo=memo;
+      if(h.photoPath)dup.photoPath=h.photoPath;
+      return;
+    }
+    out.push({...h,id:`${h.id}_${out.length}`}); // 削除・編集がもう一方に及ばないようidを分ける
+  });
+  return out.sort((p,q)=>p.date.localeCompare(q.date));
+}
 function mergeTaskMaps(a,b){
   const out=Object.assign({},a);
   Object.keys(b||{}).forEach(tid=>{
     if(!out[tid]){out[tid]=b[tid];return;}
     const x=out[tid],y=b[tid];
     const byDate=/** @type {Object<string,{date:string,memo:string}>} */({});
-    [...(x.doneDates||[]).map(normDoneDate),...(y.doneDates||[]).map(normDoneDate)].forEach(d=>{if(!byDate[d.date])byDate[d.date]=d;else if(d.memo&&!byDate[d.date].memo)byDate[d.date].memo=d.memo;});
+    [...(x.doneDates||[]).map(normDoneDate),...(y.doneDates||[]).map(normDoneDate)].forEach(d=>{if(!byDate[d.date])byDate[d.date]={...d};else byDate[d.date].memo=mergeMemo(byDate[d.date].memo,d.memo);});
     const doneDates=Object.values(byDate).sort((p,q)=>p.date.localeCompare(q.date));
-    const photos=Array.from(new Set([...(x.photos||[]),...(y.photos||[])])).slice(0,2);
+    const photos=Array.from(new Set([...(x.photos||[]),...(y.photos||[])].filter(Boolean))).slice(0,2);
     out[tid]={done:!!(x.done||y.done),skip:!!(x.skip&&y.skip),doneDates,photos};
   });
   return out;
@@ -92,10 +116,10 @@ export function linkSegs(repSid,otherSids){
     const otherKey=recordKey(rawSid);
     if(otherKey===rep)return;
     segData.tasks[rep]=mergeTaskMaps(segData.tasks[rep],segData.tasks[otherKey]);
-    segData.harvestLogs[rep]=[...(segData.harvestLogs[rep]||[]),...(segData.harvestLogs[otherKey]||[])].sort((a,b)=>a.date.localeCompare(b.date));
-    segData.actionLogs[rep]=[...(segData.actionLogs[rep]||[]),...(segData.actionLogs[otherKey]||[])];
-    const memoA=segData.summaryMemo[rep]||'',memoB=segData.summaryMemo[otherKey]||'';
-    segData.summaryMemo[rep]=memoA&&memoB?`${memoA}\n---\n${memoB}`:(memoA||memoB||'');
+    segData.harvestLogs[rep]=mergeHarvestLogs(segData.harvestLogs[rep]||[],segData.harvestLogs[otherKey]||[]);
+    const actions=[...(segData.actionLogs[rep]||[]),...(segData.actionLogs[otherKey]||[])];
+    segData.actionLogs[rep]=Array.from(new Map(actions.map(l=>[JSON.stringify(l),l])).values());
+    segData.summaryMemo[rep]=mergeMemo(segData.summaryMemo[rep],segData.summaryMemo[otherKey]);
     delete segData.tasks[otherKey];delete segData.harvestLogs[otherKey];delete segData.actionLogs[otherKey];delete segData.summaryMemo[otherKey];
     Object.keys(segData.linkGroups).forEach(k=>{if(segData.linkGroups[k]===otherKey)segData.linkGroups[k]=rep;});
     segData.linkGroups[otherKey]=rep;
