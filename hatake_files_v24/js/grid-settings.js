@@ -5,7 +5,7 @@ import { FAMILIES } from './helpers.js';
 import { dispToISO } from './dialogs.js';
 import { vegIconHtml } from './helpers.js';
 import { buildSegs, getVeg, calcMajorStatus, calcProgress, getTaskState, getHarvestLogs } from './segments.js';
-import { showConfirm } from './dialogs.js';
+import { showConfirm, showAlert } from './dialogs.js';
 import { saveLS, updateFarmNameDisplay } from './storage.js';
 import { permCanEditFarm } from './add-veg.js';
 import { renderGrid } from './grid.js';
@@ -64,7 +64,19 @@ export function renderSegList(){
 
 export function renderLegend(){const el=document.getElementById('family-legend');el.innerHTML='';Object.entries(FAMILIES).forEach(([name,style])=>{const item=document.createElement('div');item.className='legend-item';item.innerHTML=`<div class="legend-dot" style="background:${style.bg};border-color:${style.border}"></div>${name}`;el.appendChild(item);});}
 
-export function applyGrid(){const nc=Math.min(20,Math.max(2,parseInt(/** @type {HTMLInputElement} */ (document.getElementById('s-cols')).value)||8));const nr=Math.min(20,Math.max(2,parseInt(/** @type {HTMLInputElement} */ (document.getElementById('s-rows')).value)||6));gridState.cols=nc;gridState.rows=nr;const nc2={};for(const k in gridState.cells){const[ri,ci]=k.split(',').map(Number);if(ri<gridState.rows&&ci<gridState.cols)nc2[k]=gridState.cells[k];}gridState.cells=nc2;renderGrid();saveLS();}
+// 縮小で範囲外になる栽培区画があれば、一部だけのはみ出しでも変更全体を中止する（区画と記録を黙って消さない）
+export function applyGrid(){
+  const colsEl=/** @type {HTMLInputElement} */ (document.getElementById('s-cols')),rowsEl=/** @type {HTMLInputElement} */ (document.getElementById('s-rows'));
+  const nc=Math.min(20,Math.max(2,parseInt(colsEl.value)||8));const nr=Math.min(20,Math.max(2,parseInt(rowsEl.value)||6));
+  const used=Object.keys(gridState.cells).map(k=>k.split(',').map(Number));
+  const needRows=Math.max(0,...used.map(([ri])=>ri+1)),needCols=Math.max(0,...used.map(([,ci])=>ci+1));
+  if(nr<needRows||nc<needCols){
+    colsEl.value=String(gridState.cols);rowsEl.value=String(gridState.rows);
+    showAlert(`栽培区画がはみ出すため、マスの数は変更できません。\nいまの栽培区画を残すには、列は${Math.max(2,needCols)}以上、行は${Math.max(2,needRows)}以上にしてください。`);
+    return;
+  }
+  gridState.cols=nc;gridState.rows=nr;renderGrid();saveLS();
+}
 function parseAisleInput(str,max){return str.split(',').map(s=>parseInt(s.trim())-1).filter(n=>!isNaN(n)&&n>=0&&n<max);}
 export function applyAisles(){
   

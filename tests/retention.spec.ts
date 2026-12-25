@@ -1,5 +1,5 @@
 /**
- * 記録が消えないことのテスト(削除・管理の完了・写真)
+ * 記録が消えないことのテスト(削除・管理の完了・写真・畑のマップの設定)
  * 項目IDは tests/記録保全テスト項目.md に対応する。
  */
 import { test, expect, Page } from '@playwright/test';
@@ -217,5 +217,90 @@ test.describe('写真が消えない', () => {
     const after = app.saved();
     expect(after.harvestLogs.sA.find((h: any) => h.id === 'a3').photoPath).toBe(uploaded);
     expect(after.harvestLogs.sB).toEqual(makeData().harvestLogs.sB);
+  });
+});
+
+test.describe('畑のマップの設定で記録が消えない', () => {
+  /** 栽培中(AはA1〜A3の3マス)・連携中(C)・連携解除後(Bは独立した記録を持つ)・完了済みを含む記録 */
+  function makeMapData(): any {
+    const data = makeData();
+    data.cells['0,1'] = { ...data.cells['0,0'] };
+    data.cells['0,2'] = { ...data.cells['0,0'] };
+    data.cells['1,0'] = { ...data.cells['0,0'], segId: 'sC' };
+    data.segLinkGroups = { sC: 'sA' };
+    data.segHarvestGroups = {};
+    data.archivedSegs = {
+      old1: {
+        segId: 'old1', vegId: SEED_VEG_ID, vegName: 'トマト', family: 'ナス科', row: 4, cols: [6, 7],
+        completedDate: '2025-09-01', tasks: {}, harvestLogs: [{ id: 'o1', date: '2025-08-01', amount: 2, unit: '個', photoPath: 'app_data/main/old1/p.jpg' }], actionLogs: [],
+      },
+    };
+    return data;
+  }
+  const KEYS = ['cells', 'segTasks', 'harvestLogs', 'segSummaryMemo', 'archivedSegs', 'segLinkGroups', 'segHarvestGroups'];
+  const pick = (d: any) => Object.fromEntries(KEYS.map(k => [k, d[k]]));
+
+  async function applySize(page: Page, cols: number, rows: number) {
+    if (!await page.locator('#dlg-settings').isVisible()) await page.locator('#btn-settings').click();
+    await page.locator('#s-cols').fill(String(cols));
+    await page.locator('#s-rows').fill(String(rows));
+    await page.locator('button[onclick="applyGrid()"]').click();
+  }
+
+  for (const [name, cols, rows] of [
+    ['行を減らすと区画が範囲外になる', 8, 2],
+    ['列を減らすと区画の一部がはみ出す', 2, 6],
+  ] as const) {
+    test(`D-09 ${name}場合は、変更を中止して何も消さない`, async ({ page }) => {
+      const app = await openApp(page, makeMapData());
+      await applySize(page, cols, rows);
+      await expect(page.locator('#dlg-custom-alert-msg')).toContainText('変更できません');
+      await page.locator('#dlg-custom-alert-ok').click(); // 設定画面より手前に出ている
+      await expect(page.locator('#dlg-custom-alert')).toBeHidden();
+      await expect(page.locator('#s-cols')).toHaveValue('8');
+      await expect(page.locator('#s-rows')).toHaveValue('6');
+      await expect(page.locator('#grid-table tr')).toHaveCount(7);
+      await expect(page.locator('.seg-item')).toHaveCount(3);
+      expect(app.cloud.patched).toEqual([]);
+      // 画面が持っている記録も欠けていないことを、収まる大きさで適用して確かめる
+      await applySize(page, 8, 5);
+      await expect.poll(() => app.cloud.patched.length).toBeGreaterThan(0);
+      expect(pick(app.saved())).toEqual(pick(makeMapData()));
+    });
+  }
+
+  test('D-09 空きマスだけの縮小はできて、記録は変わらない', async ({ page }) => {
+    const app = await openApp(page, makeMapData());
+    await applySize(page, 3, 3);
+    await expect.poll(() => app.cloud.patched.length).toBeGreaterThan(0);
+    await expect(page.locator('#dlg-custom-alert')).toBeHidden();
+    await expect(page.locator('#grid-table tr')).toHaveCount(4);
+    const after = app.saved();
+    expect([after.COLS, after.ROWS]).toEqual([3, 3]);
+    expect(pick(after)).toEqual(pick(makeMapData()));
+  });
+
+  test('D-09 区画がちょうど収まる大きさまでは縮小できる', async ({ page }) => {
+    const app = await openApp(page, makeMapData());
+    await applySize(page, 3, 3);
+    await applySize(page, 3, 2); // 3行目に区画があるので中止
+    await expect(page.locator('#dlg-custom-alert-msg')).toContainText('列は3以上、行は3以上');
+    await expect(page.locator('#s-rows')).toHaveValue('3');
+  });
+
+  test('D-10 通路を区画に重ねて指定しても、記録は消えない', async ({ page }) => {
+    const app = await openApp(page, makeMapData());
+    await page.locator('#btn-settings').click();
+    await page.locator('#s-aisle-rows').fill('3');
+    await page.locator('#s-aisle-cols').fill('1');
+    await page.locator('button[onclick="applyAisles()"]').click();
+    await expect.poll(() => app.cloud.patched.length).toBeGreaterThan(0);
+    expect(pick(app.saved())).toEqual(pick(makeMapData()));
+    await expect(page.locator('.seg-item')).toHaveCount(3);
+    // 通路を外すと、マップの表示も戻る
+    await page.locator('#s-aisle-rows').fill('');
+    await page.locator('#s-aisle-cols').fill('');
+    await page.locator('button[onclick="applyAisles()"]').click();
+    await expect(page.locator('#grid-table .cell-label')).toHaveCount(3);
   });
 });
