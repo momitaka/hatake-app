@@ -85,18 +85,20 @@ export function hasAnyRecord(sid){
 /** repSidを代表として、otherSids（既に連携済みのグループごと）を統合する */
 export function linkSegs(repSid,otherSids){
   if(!segData.linkGroups)segData.linkGroups={};
+  // 代表でない区画の画面や登録ダイアログから呼ばれても、記録はグループの代表にまとめる
+  // (そうしないと足した区画の記録が共有されず、後の解除で上書きされて消える)
+  const rep=recordKey(repSid);
   otherSids.forEach(rawSid=>{
-    if(rawSid===repSid)return;
     const otherKey=recordKey(rawSid);
-    if(otherKey===repSid)return;
-    segData.tasks[repSid]=mergeTaskMaps(segData.tasks[repSid],segData.tasks[otherKey]);
-    segData.harvestLogs[repSid]=[...(segData.harvestLogs[repSid]||[]),...(segData.harvestLogs[otherKey]||[])].sort((a,b)=>a.date.localeCompare(b.date));
-    segData.actionLogs[repSid]=[...(segData.actionLogs[repSid]||[]),...(segData.actionLogs[otherKey]||[])];
-    const memoA=segData.summaryMemo[repSid]||'',memoB=segData.summaryMemo[otherKey]||'';
-    segData.summaryMemo[repSid]=memoA&&memoB?`${memoA}\n---\n${memoB}`:(memoA||memoB||'');
+    if(otherKey===rep)return;
+    segData.tasks[rep]=mergeTaskMaps(segData.tasks[rep],segData.tasks[otherKey]);
+    segData.harvestLogs[rep]=[...(segData.harvestLogs[rep]||[]),...(segData.harvestLogs[otherKey]||[])].sort((a,b)=>a.date.localeCompare(b.date));
+    segData.actionLogs[rep]=[...(segData.actionLogs[rep]||[]),...(segData.actionLogs[otherKey]||[])];
+    const memoA=segData.summaryMemo[rep]||'',memoB=segData.summaryMemo[otherKey]||'';
+    segData.summaryMemo[rep]=memoA&&memoB?`${memoA}\n---\n${memoB}`:(memoA||memoB||'');
     delete segData.tasks[otherKey];delete segData.harvestLogs[otherKey];delete segData.actionLogs[otherKey];delete segData.summaryMemo[otherKey];
-    Object.keys(segData.linkGroups).forEach(k=>{if(segData.linkGroups[k]===otherKey)segData.linkGroups[k]=repSid;});
-    segData.linkGroups[otherKey]=repSid;
+    Object.keys(segData.linkGroups).forEach(k=>{if(segData.linkGroups[k]===otherKey)segData.linkGroups[k]=rep;});
+    segData.linkGroups[otherKey]=rep;
   });
   saveLS();
 }
