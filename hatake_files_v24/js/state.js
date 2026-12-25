@@ -50,10 +50,13 @@ export const dragState={
 };
 // 農園設定。保存キー名（farmName/farmNameFont/farmIcon/farmLat/farmLng/farmRegion）は
 // データ互換のため変更しない。プロパティ名はname/font/icon/lat/lng/regionに短縮する。
-// lat/lngは天気表示用の畑の位置（未設定はnull）。
+// lat/lngは天気表示用の畑の位置（未設定はnull）。住所が特定されないようroundCoordで丸めた値だけを持つ。
 // regionは野菜を追加する際の地域の初期値（栽培レシピごとに上書き可）。
 /** @type {{name: string, font: string, icon: string, lat: number|null, lng: number|null, region: string}} */
 export const farmMeta={name:'',font:'Kaisei Opti',icon:'',lat:null,lng:null,region:''};
+
+/** 緯度経度を小数2桁（約1km）に丸める。数値でなければnull @param {unknown} v @returns {number|null} */
+export function roundCoord(v){return typeof v==='number'&&Number.isFinite(v)?Math.round(v*100)/100:null;}
 // 画面遷移状態：今どの区画/タブ/レシピを表示しているか
 // masterSortは栽培レシピ一覧の並び順(name/family/season)。端末内の一時的なUI状態のため保存対象にはしない。
 /** @type {{seg: string|null, tab: string, masterVeg: string|null, masterTab: string, masterView: string, masterSort: string}} */

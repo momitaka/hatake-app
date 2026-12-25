@@ -4,7 +4,7 @@
 // freeDataStrategy='session' → sessionStorage（バックグラウンドで破棄）
 // freeDataStrategy='localStorage' → localStorage（個人版・従来通り）
 // APP_SUBSCRIBED=true → Supabase永続保存も行う
-import { LS_KEY, masterData, segData, gridState, farmMeta } from './state.js';
+import { LS_KEY, masterData, segData, gridState, farmMeta, roundCoord } from './state.js';
 import { TOMATO_SAMPLE, vegIconHtml } from './helpers.js';
 import { saveToDB } from './db.js';
 import { buildSegs } from './segments.js';
@@ -38,7 +38,7 @@ export function saveLS(){
 }
 export function updateFarmNameDisplay(){const el=document.getElementById('farm-name-display');const sc=document.getElementById('farm-seg-count');const splashEl=document.getElementById('splash-farm-name');const iconEl=document.getElementById('farm-icon-display');const fontFamily=`'${farmMeta.font}',serif`;if(el)el.style.fontFamily=fontFamily;if(splashEl)splashEl.style.fontFamily=fontFamily;if(iconEl){const iconId=farmMeta.icon||'tomato';if(iconId&&masterData.vegMaster[iconId]){iconEl.innerHTML=vegIconHtml(masterData.vegMaster[iconId],28);iconEl.style.display='inline-flex';}else{iconEl.innerHTML='🍅';iconEl.style.display='inline-flex';}}if(el){el.textContent=farmMeta.name||((window.APP_CONFIG&&window.APP_CONFIG.appName)||'私の畑');el.style.display='block';}if(sc){buildSegs();const cnt=Object.keys(segData.segs).length;sc.textContent=cnt+'栽培区画 管理中';sc.style.display='block';}}
 export function loadLS(){
-  try{const d=JSON.parse(_storage.getItem(LS_KEY)||'null');if(d&&d.cells){gridState.cells=d.cells;gridState.cols=d.COLS||8;gridState.rows=d.ROWS||6;segData.tasks=d.segTasks||{};segData.actionLogs=d.actionLogs||{};segData.harvestLogs=d.harvestLogs||{};segData.summaryMemo=d.segSummaryMemo||{};masterData.vegMaster=d.vegMaster||{};segData.archived=d.archivedSegs||{};segData.linkGroups=d.segLinkGroups||{};farmMeta.name=d.farmName||'';gridState.aisleRows=d.aisleRows||[];gridState.aisleCols=d.aisleCols||[];farmMeta.font=d.farmNameFont||'Kaisei Opti';farmMeta.icon=d.farmIcon||'';farmMeta.lat=(typeof d.farmLat==='number')?d.farmLat:null;farmMeta.lng=(typeof d.farmLng==='number')?d.farmLng:null;farmMeta.region=d.farmRegion||'';}}catch(e){}
+  try{const d=JSON.parse(_storage.getItem(LS_KEY)||'null');if(d&&d.cells){gridState.cells=d.cells;gridState.cols=d.COLS||8;gridState.rows=d.ROWS||6;segData.tasks=d.segTasks||{};segData.actionLogs=d.actionLogs||{};segData.harvestLogs=d.harvestLogs||{};segData.summaryMemo=d.segSummaryMemo||{};masterData.vegMaster=d.vegMaster||{};segData.archived=d.archivedSegs||{};segData.linkGroups=d.segLinkGroups||{};farmMeta.name=d.farmName||'';gridState.aisleRows=d.aisleRows||[];gridState.aisleCols=d.aisleCols||[];farmMeta.font=d.farmNameFont||'Kaisei Opti';farmMeta.icon=d.farmIcon||'';farmMeta.lat=roundCoord(d.farmLat);farmMeta.lng=roundCoord(d.farmLng);farmMeta.region=d.farmRegion||'';}}catch(e){}
   try{const ic=JSON.parse(_storage.getItem(LS_KEY+'_icons')||'null');if(ic)masterData.customIcons=ic;}catch(e){}
   if(!masterData.vegMaster['tomato'])masterData.vegMaster['tomato']=JSON.parse(JSON.stringify(TOMATO_SAMPLE));
   /** @type {HTMLInputElement} */ (document.getElementById('s-cols')).value=String(gridState.cols);/** @type {HTMLInputElement} */ (document.getElementById('s-rows')).value=String(gridState.rows);
