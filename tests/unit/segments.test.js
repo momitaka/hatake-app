@@ -23,7 +23,6 @@ const {
   getNextTask,
   getMilestoneDate,
   getMergedLogsByDate,
-  addDays,
 } = await import('../../hatake_files_v24/js/segments.js');
 
 /** テスト用の栽培レシピ（2フェーズ・4タスク、うち2つがマイルストーン付き） */
@@ -138,11 +137,11 @@ describe('segIsRegistered', () => {
 
 describe('getTaskState', () => {
   it('未記録なら初期値を返す', () => {
-    expect(getTaskState('A', 't1')).toEqual({ done: false, skip: false, doneDates: [] });
+    expect(getTaskState('A', 't1')).toEqual({ done: false, skip: false, doneDates: [], photos: [] });
   });
   it('記録済みの値を初期値とマージして返す', () => {
     segData.tasks['A'] = { t1: { done: true, doneDates: ['7/1'] } };
-    expect(getTaskState('A', 't1')).toEqual({ done: true, skip: false, doneDates: ['7/1'] });
+    expect(getTaskState('A', 't1')).toEqual({ done: true, skip: false, doneDates: [{ date: '7/1', memo: '' }], photos: [] });
   });
 });
 
@@ -231,20 +230,8 @@ describe('getMergedLogsByDate', () => {
     const byDate = getMergedLogsByDate('A');
     expect(Object.keys(byDate)).toEqual([sameDate]);
     expect(byDate[sameDate]).toEqual([
-      { _type: 'task', date: sameDate, task: '定植' },
-      { _type: 'harvest', date: sameDate, unit: '個', amount: 2 },
+      { _type: 'task', date: sameDate, task: '定植', memo: '', photos: [] },
+      { _type: 'harvest', date: sameDate, unit: '個', amount: 2, photos: [] },
     ]);
-  });
-});
-
-describe('addDays', () => {
-  it('日数を加算してM/D形式で返す', () => {
-    expect(addDays('2026-07-01', 5)).toBe('7/6');
-  });
-  it('月をまたぐ加算も正しく計算する', () => {
-    expect(addDays('2026-07-28', 5)).toBe('8/2');
-  });
-  it('日付が空ならnullを返す', () => {
-    expect(addDays('', 5)).toBeNull();
   });
 });

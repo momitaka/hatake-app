@@ -39,19 +39,19 @@ test.describe('管理者ライフサイクル', () => {
       await expect(page.locator('.task-date-chip').first()).toBeVisible();
     });
 
-    test('step2: 管理の完了ボタンで作業ログタブに移動し完了通知が表示される', async ({ page }) => {
+    test('step2: 管理の完了ボタンで栽培記録タブに移動し完了通知が表示される', async ({ page }) => {
       await openManageScreen(page);
       await page.locator('#btn-complete-manage').click();
-      // 作業ログタブがアクティブになる
-      await expect(page.locator('.tab-btn.active')).toContainText('作業ログ');
+      // 栽培記録タブがアクティブになる
+      await expect(page.locator('.tab-btn.active')).toContainText('栽培記録');
       // 完了案内バナーが表示・ハイライトされる
       await expect(page.locator('#complete-notice')).toBeVisible();
     });
 
-    test('step3: 作業ログタブの「この野菜の管理を完了」ボタンで確認ダイアログが開く', async ({ page }) => {
+    test('step3: 栽培記録タブの「この野菜の管理を完了」ボタンで確認ダイアログが開く', async ({ page }) => {
       await openManageScreen(page);
-      // 作業ログタブへ移動
-      await page.locator('.tab-btn').filter({ hasText: '作業ログ' }).click();
+      // 栽培記録タブへ移動
+      await page.locator('.tab-btn').filter({ hasText: '栽培記録' }).click();
       await page.locator('.btn-complete-final').click();
       await expect(page.locator('#dlg-complete-confirm')).toBeVisible({ timeout: 2000 });
       await expect(page.locator('#dlg-complete-target')).toContainText(SEED_VEG.name);
@@ -59,7 +59,7 @@ test.describe('管理者ライフサイクル', () => {
 
     test('step4: 確認ダイアログでキャンセルするとダイアログが閉じ区画は残る', async ({ page }) => {
       await openManageScreen(page);
-      await page.locator('.tab-btn').filter({ hasText: '作業ログ' }).click();
+      await page.locator('.tab-btn').filter({ hasText: '栽培記録' }).click();
       await page.locator('.btn-complete-final').click();
       await page.locator('#btn-complete-cancel').click();
       await expect(page.locator('#dlg-complete-confirm')).toBeHidden();
@@ -69,7 +69,7 @@ test.describe('管理者ライフサイクル', () => {
 
     test('step5: 実行するとアーカイブ完了ダイアログが表示されグリッドに戻る', async ({ page }) => {
       await openManageScreen(page);
-      await page.locator('.tab-btn').filter({ hasText: '作業ログ' }).click();
+      await page.locator('.tab-btn').filter({ hasText: '栽培記録' }).click();
       await page.locator('.btn-complete-final').click();
       await expect(page.locator('#dlg-complete-confirm')).toBeVisible({ timeout: 2000 });
       await page.locator('#btn-complete-execute').click();
@@ -83,7 +83,7 @@ test.describe('管理者ライフサイクル', () => {
       // 完了前の区画数
       const before = await page.locator('.seg-item').count();
       await openManageScreen(page);
-      await page.locator('.tab-btn').filter({ hasText: '作業ログ' }).click();
+      await page.locator('.tab-btn').filter({ hasText: '栽培記録' }).click();
       await page.locator('.btn-complete-final').click();
       await page.locator('#btn-complete-execute').click();
       await page.locator('#dlg-archive-done').waitFor({ state: 'visible' });
@@ -95,7 +95,7 @@ test.describe('管理者ライフサイクル', () => {
 
     test('step7: 完了後、アーカイブ画面に記録が表示される', async ({ page }) => {
       await openManageScreen(page);
-      await page.locator('.tab-btn').filter({ hasText: '作業ログ' }).click();
+      await page.locator('.tab-btn').filter({ hasText: '栽培記録' }).click();
       await page.locator('.btn-complete-final').click();
       await page.locator('#btn-complete-execute').click();
       await page.locator('#dlg-archive-done').waitFor({ state: 'visible' });
