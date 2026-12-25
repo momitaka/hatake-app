@@ -7,6 +7,7 @@
 // 未ログイン（会員でない）間は marketAuth.userId が null のため保存・読込とも何もしない
 import { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_TABLE, DB_ID, gridState, segData, masterData, farmMeta, roundCoord } from './state.js';
 import { IS_OWNER_MODE, getOwnerSession } from './owner-session.js';
+import { backfillArchivedTaskNames } from './helpers.js';
 
 /** マーケットプレイス版のログイン状態。importした変数は再代入できないため
  * プロパティ経由で更新する（auth.js等から marketAuth.userId=... の形で更新）。
@@ -157,6 +158,7 @@ export async function loadFromDB(){
       segData.tasks=d.segTasks||{};segData.actionLogs=d.actionLogs||{};segData.harvestLogs=d.harvestLogs||{};
       segData.summaryMemo=d.segSummaryMemo||{};masterData.vegMaster=d.vegMaster||{};
       segData.archived=d.archivedSegs||{};segData.linkGroups=d.segLinkGroups||{};gridState.aisleRows=d.aisleRows||[];gridState.aisleCols=d.aisleCols||[];
+      backfillArchivedTaskNames();
     }
     if(IS_OWNER_MODE)setCloudStatus('ready');
     return hasData;

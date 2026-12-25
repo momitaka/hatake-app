@@ -5,7 +5,7 @@
 // freeDataStrategy='localStorage' → localStorage（個人版・従来通り）
 // APP_SUBSCRIBED=true → Supabase永続保存も行う
 import { LS_KEY, masterData, segData, gridState, farmMeta, roundCoord } from './state.js';
-import { TOMATO_SAMPLE, vegIconHtml } from './helpers.js';
+import { TOMATO_SAMPLE, vegIconHtml, backfillArchivedTaskNames } from './helpers.js';
 import { saveToDB } from './db.js';
 import { buildSegs } from './segments.js';
 import { renderFarmIconPicker } from './grid-settings.js';
@@ -41,6 +41,7 @@ export function loadLS(){
   try{const d=JSON.parse(_storage.getItem(LS_KEY)||'null');if(d&&d.cells){gridState.cells=d.cells;gridState.cols=d.COLS||8;gridState.rows=d.ROWS||6;segData.tasks=d.segTasks||{};segData.actionLogs=d.actionLogs||{};segData.harvestLogs=d.harvestLogs||{};segData.summaryMemo=d.segSummaryMemo||{};masterData.vegMaster=d.vegMaster||{};segData.archived=d.archivedSegs||{};segData.linkGroups=d.segLinkGroups||{};farmMeta.name=d.farmName||'';gridState.aisleRows=d.aisleRows||[];gridState.aisleCols=d.aisleCols||[];farmMeta.font=d.farmNameFont||'Kaisei Opti';farmMeta.icon=d.farmIcon||'';farmMeta.lat=roundCoord(d.farmLat);farmMeta.lng=roundCoord(d.farmLng);farmMeta.region=d.farmRegion||'';}}catch(e){}
   try{const ic=JSON.parse(_storage.getItem(LS_KEY+'_icons')||'null');if(ic)masterData.customIcons=ic;}catch(e){}
   if(!masterData.vegMaster['tomato'])masterData.vegMaster['tomato']=JSON.parse(JSON.stringify(TOMATO_SAMPLE));
+  backfillArchivedTaskNames();
   /** @type {HTMLInputElement} */ (document.getElementById('s-cols')).value=String(gridState.cols);/** @type {HTMLInputElement} */ (document.getElementById('s-rows')).value=String(gridState.rows);
   /** @type {HTMLInputElement} */ (document.getElementById('s-farm-name')).value=farmMeta.name;
   /** @type {NodeListOf<HTMLInputElement>} */ (document.querySelectorAll('input[name="farm-font"]')).forEach(r=>{r.checked=(r.value===farmMeta.font);});

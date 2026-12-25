@@ -1,6 +1,23 @@
 // @ts-check
 // ===== 共通ヘルパー・マスタデータ =====
-import { masterData } from './state.js';
+import { masterData, segData } from './state.js';
+
+/** @param {string} cropId @returns {Object<string,string>} 現在の栽培レシピの{工程ID:工程名} */
+export function recipeTaskNames(cropId){
+  const veg=masterData.vegMaster[cropId];
+  const names=/** @type {Object<string,string>} */({});
+  if(veg&&veg.phases)veg.phases.forEach(/** @param {any} ph */ph=>ph.tasks.forEach(/** @param {any} t */t=>{names[t.id]=t.name;}));
+  return names;
+}
+// 完了後に工程を削除・再生成しても作業記録が表示できるよう、過去データは工程名の控え(taskNames)を持つ(TSK-142)。
+// 控えが無い過去データは読み込み時に現在のレシピから補う(ここでは保存せず、次の保存で一緒に書き込まれる)。
+export function backfillArchivedTaskNames(){
+  Object.values(segData.archived).forEach(a=>{
+    if(a.taskNames)return;
+    const names=recipeTaskNames(a.cropId);
+    if(Object.keys(names).length)a.taskNames=names;
+  });
+}
 
 /** アイコン表示ヘルパー: iconFileがあれば\<img\>、なければ絵文字にフォールバック
  * @param {{id?: string, iconFile?: string|null, emoji?: string}} veg @param {number} [size] @returns {string} */

@@ -2,7 +2,7 @@
 // ===== 区画データ構造・作物ヘルパー =====
 import { gridState, segData, masterData } from './state.js';
 import { K, daysBetween, todayISO, addDaysISO, junLabel } from './date-utils.js';
-import { FAMILIES, MAJOR_STATUS, PHASE_COLORS, stripPhaseSuffix } from './helpers.js';
+import { FAMILIES, MAJOR_STATUS, PHASE_COLORS, stripPhaseSuffix, recipeTaskNames } from './helpers.js';
 import { dispToISO } from './dialogs.js';
 import { saveLS } from './storage.js';
 
@@ -155,10 +155,15 @@ export function harvestTotalStr(sid){const t=getHarvestSummary(sid);const e=Obje
 export function getMergedLogsByDate(sid){
   const byDate={};
   function add(date,item){if(!date)return;if(!byDate[date])byDate[date]=[];byDate[date].push(item);}
-  // 完了済み(アーカイブ)の区画は畑のマップから外れて segData.segs に無いため、アーカイブに保存した cropId で野菜を引く(引けないと工程の実施記録が出ず収穫だけになる)
   // segData.tasks の doneDates からタスクログを生成。写真はタスク単位（doneDates単位ではない）なので、
   // 同じ写真が複数の実施日に重複表示されないよう最新の実施日にのみ添付する
-  const _seg=segData.segs[sid];const _arch=segData.archived&&segData.archived[sid];const _cropId=_seg?_seg.crop:(_arch?_arch.cropId:null);if(_cropId){const veg=getVeg(_cropId);if(veg&&veg.phases){veg.phases.forEach(ph=>{ph.tasks.forEach(t=>{const state=getTaskState(sid,t.id);const dates=state.doneDates||[];dates.forEach((d,di)=>{const iso=dispToISO(d.date);const photos=di===dates.length-1?(state.photos||[]).filter(Boolean):[];add(iso,{_type:'task',date:iso,task:t.name,memo:d.memo||'',photos});});});});}}
+  // 完了済み(アーカイブ)の区画は、完了時に控えた工程名(taskNames)を優先し、控えに無い工程だけ現在のレシピから引く。
+  // 畑のマップから外れて segData.segs に無いため、野菜はアーカイブの cropId で引く
+  const _arch=segData.archived&&segData.archived[sid];
+  const _cropId=_arch?_arch.cropId:(segData.segs[sid]&&segData.segs[sid].crop);
+  const names=Object.assign({},_arch&&_arch.taskNames);
+  Object.entries(recipeTaskNames(_cropId)).forEach(([tid,name])=>{if(!(tid in names))names[tid]=name;});
+  Object.entries(names).forEach(([tid,name])=>{const state=getTaskState(sid,tid);const dates=state.doneDates||[];dates.forEach((d,di)=>{const iso=dispToISO(d.date);const photos=di===dates.length-1?(state.photos||[]).filter(Boolean):[];add(iso,{_type:'task',date:iso,task:name,memo:d.memo||'',photos});});});
   // segData.harvestLogs
   getHarvestLogs(sid).forEach(h=>add(h.date,{...h,_type:'harvest',photos:h.photoPath?[h.photoPath]:[]}));
   Object.keys(byDate).forEach(date=>{byDate[date].sort((a,b)=>a._type===b._type?0:a._type==='task'?-1:1);});

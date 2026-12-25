@@ -2,7 +2,7 @@
 // ===== 完了機能（区画のアーカイブ化） =====
 import { segData, gridState } from './state.js';
 import { todayISO } from './date-utils.js';
-import { vegIconHtml } from './helpers.js';
+import { vegIconHtml, recipeTaskNames } from './helpers.js';
 import { getVeg, harvestTotalStr, getMilestoneDate, getActionLogs } from './segments.js';
 import { saveLS } from './storage.js';
 import { goBack } from './manage.js';
@@ -34,6 +34,7 @@ export function executeComplete(sid){
     lastLogDate,
     workCount:taskLogs.length,
     harvestTotal:harvestTotalStr(sid)||null,
+    taskNames:recipeTaskNames(seg.crop),
     growMethod:veg?veg.growMethod||'seedling':'seedling',
     sowingDate:getMilestoneDate(sid,seg.crop,'sowing'),
     germinationDate:getMilestoneDate(sid,seg.crop,'germination'),
