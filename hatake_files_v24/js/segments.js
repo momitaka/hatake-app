@@ -155,9 +155,10 @@ export function harvestTotalStr(sid){const t=getHarvestSummary(sid);const e=Obje
 export function getMergedLogsByDate(sid){
   const byDate={};
   function add(date,item){if(!date)return;if(!byDate[date])byDate[date]=[];byDate[date].push(item);}
+  // 完了済み(アーカイブ)の区画は畑のマップから外れて segData.segs に無いため、アーカイブに保存した cropId で野菜を引く(引けないと工程の実施記録が出ず収穫だけになる)
   // segData.tasks の doneDates からタスクログを生成。写真はタスク単位（doneDates単位ではない）なので、
   // 同じ写真が複数の実施日に重複表示されないよう最新の実施日にのみ添付する
-  const seg=segData.segs[sid];if(seg){const veg=getVeg(seg.crop);if(veg&&veg.phases){veg.phases.forEach(ph=>{ph.tasks.forEach(t=>{const state=getTaskState(sid,t.id);const dates=state.doneDates||[];dates.forEach((d,di)=>{const iso=dispToISO(d.date);const photos=di===dates.length-1?(state.photos||[]).filter(Boolean):[];add(iso,{_type:'task',date:iso,task:t.name,memo:d.memo||'',photos});});});});}}
+  const _seg=segData.segs[sid];const _arch=segData.archived&&segData.archived[sid];const _cropId=_seg?_seg.crop:(_arch?_arch.cropId:null);if(_cropId){const veg=getVeg(_cropId);if(veg&&veg.phases){veg.phases.forEach(ph=>{ph.tasks.forEach(t=>{const state=getTaskState(sid,t.id);const dates=state.doneDates||[];dates.forEach((d,di)=>{const iso=dispToISO(d.date);const photos=di===dates.length-1?(state.photos||[]).filter(Boolean):[];add(iso,{_type:'task',date:iso,task:t.name,memo:d.memo||'',photos});});});});}}
   // segData.harvestLogs
   getHarvestLogs(sid).forEach(h=>add(h.date,{...h,_type:'harvest',photos:h.photoPath?[h.photoPath]:[]}));
   Object.keys(byDate).forEach(date=>{byDate[date].sort((a,b)=>a._type===b._type?0:a._type==='task'?-1:1);});
