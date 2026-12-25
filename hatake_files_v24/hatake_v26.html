@@ -667,17 +667,18 @@ body{
         <div class="settings-row farm-settings-only" id="weather-loc-settings-row" style="flex-direction:column;align-items:stretch;gap:6px;border-radius:var(--border-radius-md)">
           <div style="display:flex;align-items:center;gap:8px">
             <span class="settings-label" style="min-width:60px">緯度</span>
-            <input type="number" id="s-weather-lat" step="0.0001" placeholder="例: 35.6895" inputmode="decimal" style="flex:1;font-size:var(--fs-base);padding:5px 8px;border-radius:var(--border-radius-md);border:0.5px solid var(--color-border-secondary);background:var(--color-background-primary);color:var(--color-text-primary)">
+            <input type="number" id="s-weather-lat" step="0.01" placeholder="例: 35.69" inputmode="decimal" style="flex:1;font-size:var(--fs-base);padding:5px 8px;border-radius:var(--border-radius-md);border:0.5px solid var(--color-border-secondary);background:var(--color-background-primary);color:var(--color-text-primary)">
           </div>
           <div style="display:flex;align-items:center;gap:8px">
             <span class="settings-label" style="min-width:60px">経度</span>
-            <input type="number" id="s-weather-lng" step="0.0001" placeholder="例: 139.6917" inputmode="decimal" style="flex:1;font-size:var(--fs-base);padding:5px 8px;border-radius:var(--border-radius-md);border:0.5px solid var(--color-border-secondary);background:var(--color-background-primary);color:var(--color-text-primary)">
+            <input type="number" id="s-weather-lng" step="0.01" placeholder="例: 139.69" inputmode="decimal" style="flex:1;font-size:var(--fs-base);padding:5px 8px;border-radius:var(--border-radius-md);border:0.5px solid var(--color-border-secondary);background:var(--color-background-primary);color:var(--color-text-primary)">
           </div>
           <div style="display:flex;gap:8px">
             <button class="btn" id="btn-weather-geolocate"><i class="ti ti-current-location"></i>現在地から取得</button>
             <button class="btn" id="btn-save-weather-loc">保存</button>
           </div>
           <div id="weather-loc-status" style="font-size:var(--fs-xs);color:var(--color-text-tertiary)">畑のマップ上部に前後1週間の降水量・気温を表示します。</div>
+          <div style="font-size:var(--fs-xs);color:var(--color-text-tertiary)">位置は約1kmに丸めて保存します。</div>
         </div>
         <hr class="divider farm-settings-only" style="margin:10px 0">
         <div class="settings-section-label farm-settings-only">マスの数</div>

@@ -1,7 +1,7 @@
 // @ts-check
 // ===== 天気表示（畑の位置の過去7日実績・今後7日予報） =====
 // データ元: Open-Meteo（無料・APIキー不要）
-import { farmMeta } from './state.js';
+import { farmMeta, roundCoord } from './state.js';
 import { todayISO } from './date-utils.js';
 import { saveLS } from './storage.js';
 import { openSettings } from './settings-dialog.js';
@@ -157,8 +157,8 @@ document.getElementById('btn-weather-geolocate')?.addEventListener('click',()=>{
   if(!navigator.geolocation){if(status)status.textContent='この端末では位置情報を取得できません。';return;}
   if(status)status.textContent='取得中…';
   navigator.geolocation.getCurrentPosition(pos=>{
-    /** @type {HTMLInputElement} */ (document.getElementById('s-weather-lat')).value=pos.coords.latitude.toFixed(4);
-    /** @type {HTMLInputElement} */ (document.getElementById('s-weather-lng')).value=pos.coords.longitude.toFixed(4);
+    /** @type {HTMLInputElement} */ (document.getElementById('s-weather-lat')).value=String(roundCoord(pos.coords.latitude));
+    /** @type {HTMLInputElement} */ (document.getElementById('s-weather-lng')).value=String(roundCoord(pos.coords.longitude));
     if(status)status.textContent='取得しました。「保存」を押してください。';
   },()=>{
     if(status)status.textContent='取得できませんでした（位置情報の利用許可をご確認ください）。';
@@ -166,10 +166,12 @@ document.getElementById('btn-weather-geolocate')?.addEventListener('click',()=>{
 });
 
 document.getElementById('btn-save-weather-loc')?.addEventListener('click',async()=>{
-  const latVal=parseFloat(/** @type {HTMLInputElement} */ (document.getElementById('s-weather-lat')).value);
-  const lngVal=parseFloat(/** @type {HTMLInputElement} */ (document.getElementById('s-weather-lng')).value);
-  farmMeta.lat=isNaN(latVal)?null:latVal;
-  farmMeta.lng=isNaN(lngVal)?null:lngVal;
+  const latInput=/** @type {HTMLInputElement} */ (document.getElementById('s-weather-lat'));
+  const lngInput=/** @type {HTMLInputElement} */ (document.getElementById('s-weather-lng'));
+  farmMeta.lat=roundCoord(parseFloat(latInput.value));
+  farmMeta.lng=roundCoord(parseFloat(lngInput.value));
+  latInput.value=farmMeta.lat!=null?String(farmMeta.lat):'';
+  lngInput.value=farmMeta.lng!=null?String(farmMeta.lng):'';
   saveLS();
   const status=document.getElementById('weather-loc-status');
   if(status)status.textContent='保存しました。天気を取得中…';

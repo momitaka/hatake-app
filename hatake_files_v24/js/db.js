@@ -5,7 +5,7 @@
 // user_records（マーケットプレイス版）: user_id（=users.id）で識別  UPSERT
 // マーケットプレイス版は channel_id で分離しない（1ユーザー1行）。
 // 未ログイン（会員でない）間は marketAuth.userId が null のため保存・読込とも何もしない
-import { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_TABLE, DB_ID, gridState, segData, masterData, farmMeta } from './state.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_TABLE, DB_ID, gridState, segData, masterData, farmMeta, roundCoord } from './state.js';
 import { IS_OWNER_MODE, getOwnerSession } from './owner-session.js';
 
 /** マーケットプレイス版のログイン状態。importした変数は再代入できないため
@@ -148,7 +148,7 @@ export async function loadFromDB(){
       // 区画が0件でも、農園名・アイコン・天気位置は保存されていれば必ず復元する
       // （cellsの有無で復元判定すると、区画未登録の会員がアプリを再起動した際に
       // 　保存済みの天気位置設定だけが消えてしまうため、cellsの判定とは切り離す）
-      farmMeta.name=d.farmName||'';farmMeta.font=d.farmNameFont||'Kaisei Opti';farmMeta.icon=d.farmIcon||'';farmMeta.lat=(typeof d.farmLat==='number')?d.farmLat:null;farmMeta.lng=(typeof d.farmLng==='number')?d.farmLng:null;farmMeta.region=d.farmRegion||'';
+      farmMeta.name=d.farmName||'';farmMeta.font=d.farmNameFont||'Kaisei Opti';farmMeta.icon=d.farmIcon||'';farmMeta.lat=roundCoord(d.farmLat);farmMeta.lng=roundCoord(d.farmLng);farmMeta.region=d.farmRegion||'';
     }
     // 個人版は区画が0件でもクラウドの内容を正とする（端末に残った古いデータを送り返さない）
     const hasData=!!(d&&d.cells&&(IS_OWNER_MODE||Object.keys(d.cells).length>0));
