@@ -3,7 +3,7 @@
 import { segData, masterData, gridState } from './state.js';
 import { isoShort, isoFull, daysBetween } from './date-utils.js';
 import { vegIconHtml } from './helpers.js';
-import { famStyle, getMergedLogsByDate, getActionLogs, getSummaryMemo } from './segments.js';
+import { famStyle, getMergedLogsByDate, getActionLogs, getSummaryMemo, getArchiveEntry, getArchiveEntries, linkKind } from './segments.js';
 import { getHarvestPhotoUrl } from './photo-utils.js';
 import { openHarvestPhotoLightbox } from './manage.js';
 
@@ -19,7 +19,7 @@ export function openArchive(cropId){
   archiveFilterCropId=cropId||null;
   currentSnapshotIdx=0;
   if(archiveFilterCropId){
-    const matches=Object.values(segData.archived).filter(a=>a.cropId===archiveFilterCropId);
+    const matches=getArchiveEntries().filter(a=>a.cropId===archiveFilterCropId);
     archiveDetailSeg=matches.length===1?matches[0].segId:null;
   }else{
     archiveDetailSeg=null;
@@ -214,7 +214,7 @@ export function renderArchive(){
     el.appendChild(chip);
   }
 
-  const entries=archiveFilterCropId?Object.values(segData.archived).filter(a=>a.cropId===archiveFilterCropId):Object.values(segData.archived);
+  const all=getArchiveEntries();const entries=archiveFilterCropId?all.filter(a=>a.cropId===archiveFilterCropId):all;
   if(!entries.length){const emp=document.createElement('div');emp.className='archive-empty';emp.innerHTML=archiveFilterCropId?'<i class="ti ti-database" style="font-size:24px;display:block;margin-bottom:8px;opacity:0.3"></i>この野菜の過去データはありません。':'<i class="ti ti-database" style="font-size:24px;display:block;margin-bottom:8px;opacity:0.3"></i>過去データはまだありません。';el.appendChild(emp);return;}
 
   // 栽培履歴 見出し
@@ -250,7 +250,7 @@ export function renderArchive(){
     const isSeedArch=arch.growMethod==='seed_pot'||arch.growMethod==='seed_ground';
     const midLabel=isSeedArch?'種まき':'定植';
     const midVal=isSeedArch?(arch.sowingDate?isoShort(arch.sowingDate):'—'):(arch.plantingDate?isoShort(arch.plantingDate):'—');
-    const areaLabel=`${arch.row+1}行 ${Math.min(...arch.cols)+1}〜${Math.max(...arch.cols)+1}列`;
+    const areaLabel=arch.members.map(placeLabel).join('、');
     meta.innerHTML=`<span class="archive-card-stat"><i class="ti ti-calendar" style="font-size:var(--fs-xs)"></i>開始：${startVal}</span><span class="archive-card-stat"><i class="ti ti-plant-2" style="font-size:var(--fs-xs)"></i>${midLabel}：${midVal}</span><span class="archive-card-stat"><i class="ti ti-layout-grid" style="font-size:var(--fs-xs)"></i>${areaLabel}</span><span class="archive-card-stat"><i class="ti ti-basket" style="font-size:var(--fs-xs);color:#2e7a28"></i><span style="color:#2e7a28">${harvestVal}</span></span>`;
     card.append(hdr,meta);
     card.addEventListener('click',()=>{archiveDetailSeg=arch.segId;renderArchive();});
@@ -258,8 +258,25 @@ export function renderArchive(){
   });
 }
 
+const placeLabel=/** @param {{row:number,cols:number[]}} a */a=>`${a.row+1}行 ${Math.min(...a.cols)+1}〜${Math.max(...a.cols)+1}列`;
+
+/** 収穫のみ連携は世話の記録が区画ごとなので、区画名を付けて並べる。収穫は1回だけ @param {any} arch */
+function archiveLogsByDate(arch){
+  if(linkKind(arch.segId)!=='harvest')return getMergedLogsByDate(arch.segId);
+  const byDate=/** @type {Object<string,any[]>} */({});
+  arch.members.forEach(/** @param {any} m @param {number} i */(m,i)=>{
+    Object.entries(getMergedLogsByDate(m.segId)).forEach(([date,items])=>items.forEach(/** @param {any} item */item=>{
+      if(item._type==='harvest'){if(i===0)(byDate[date]||(byDate[date]=[])).push(item);return;}
+      (byDate[date]||(byDate[date]=[])).push({...item,task:`${item.task}（${placeLabel(m)}）`});
+    }));
+  });
+  Object.values(byDate).forEach(list=>list.sort((a,b)=>a._type===b._type?0:a._type==='task'?-1:1));
+  return byDate;
+}
+
 export function renderArchiveDetail(el,segId){
-  const arch=segData.archived[segId];if(!arch)return;
+  const arch=getArchiveEntry(segId);if(!arch)return;
+  const selfIds=new Set(arch.members.map(/** @param {any} m */m=>m.segId));
   const veg=masterData.vegMaster[arch.cropId];
 
   // 戻るリンク
@@ -298,7 +315,9 @@ export function renderArchiveDetail(el,segId){
   const gs=arch.gridSnapshot||[];
   const gCols=arch.gridCOLS||gridState.cols;const gRows=arch.gridROWS||gridState.rows;
   const cellMap={};
-  gs.forEach(s=>s.cols.forEach(c=>{cellMap[s.row+','+c]={cropName:s.cropName,family:s.family,isSelf:s.isSelf};}));
+  gs.forEach(s=>s.cols.forEach(c=>{cellMap[s.row+','+c]={cropName:s.cropName,family:s.family,isSelf:selfIds.has(s.segId)||s.isSelf};}));
+  // 先に終了した区画は完了時の配置に無いことがあるので、作の区画はすべて重ねて示す
+  arch.members.forEach(/** @param {any} m */m=>m.cols.forEach(/** @param {number} c */c=>{cellMap[m.row+','+c]={cropName:m.cropName,family:m.family,isSelf:true};}));
   const selfFs=famStyle(arch.family);
   const grid=document.createElement('div');
   grid.style.cssText=`display:grid;grid-template-columns:repeat(${gCols},1fr);gap:2px;max-width:320px`;
@@ -330,7 +349,9 @@ export function renderArchiveDetail(el,segId){
   } else {
     const areaLabel=document.createElement('div');
     areaLabel.style.cssText='font-size:var(--fs-xs);color:var(--color-text-secondary);margin-bottom:4px;font-weight:500';
-    areaLabel.textContent=`${arch.row+1}行 ${Math.min(...arch.cols)+1}〜${Math.max(...arch.cols)+1}列`;
+    areaLabel.style.whiteSpace='pre-wrap';
+    // 連携していた作は、区画ごとにいつまで使ったかを出す
+    areaLabel.textContent=arch.members.length>1?arch.members.map(/** @param {any} m */m=>`${placeLabel(m)}：${m.plantDate?isoShort(m.plantDate):'—'} 〜 ${isoShort(m.completedDate)}`).join('\n'):placeLabel(arch);
     miniGridWrap.appendChild(areaLabel);
     miniGridWrap.appendChild(grid);
     // 凡例
@@ -348,14 +369,17 @@ export function renderArchiveDetail(el,segId){
   }
   summary.appendChild(miniGridWrap);
 
-  // 全体メモ（読み取り専用）
-  const memo=getSummaryMemo(segId);
-  if(memo){const memoBox=document.createElement('div');memoBox.className='summary-memo-box';memoBox.innerHTML=`<div class="summary-memo-header"><i class="ti ti-notes" style="color:#9c9a93"></i>全体メモ</div><div class="summary-memo-body" style="font-size:var(--fs-sm);line-height:1.6;color:var(--color-text-primary);white-space:pre-wrap">${memo}</div>`;summary.appendChild(memoBox);}
+  // 全体メモ（読み取り専用）。収穫のみ連携は区画ごと
+  const perPlot=linkKind(segId)==='harvest';
+  (perPlot?arch.members:[arch]).forEach(/** @param {any} m */m=>{
+  const memo=getSummaryMemo(m.segId);
+  if(memo){const memoBox=document.createElement('div');memoBox.className='summary-memo-box';memoBox.innerHTML=`<div class="summary-memo-header"><i class="ti ti-notes" style="color:#9c9a93"></i>全体メモ${perPlot?`（${placeLabel(m)}）`:''}</div><div class="summary-memo-body" style="font-size:var(--fs-sm);line-height:1.6;color:var(--color-text-primary);white-space:pre-wrap">${memo}</div>`;summary.appendChild(memoBox);}
+  });
   el.appendChild(summary);
 
   // 作業履歴
   const logTitle=document.createElement('div');logTitle.className='log-section-title';logTitle.innerHTML='<i class="ti ti-clock" style="font-size:var(--fs-base)"></i>作業履歴';el.appendChild(logTitle);
-  const byDate=getMergedLogsByDate(segId);const sortedDates=Object.keys(byDate).sort((a,b)=>b.localeCompare(a));
+  const byDate=archiveLogsByDate(arch);const sortedDates=Object.keys(byDate).sort((a,b)=>b.localeCompare(a));
   if(!sortedDates.length){const p=document.createElement('p');p.style.cssText='font-size:var(--fs-xs);color:#9c9a93;padding:4px 0';p.textContent='作業記録がありません。';el.appendChild(p);}
   else{sortedDates.forEach(date=>{const group=document.createElement('div');group.className='log-date-group';const ghdr=document.createElement('div');ghdr.className='log-date-header';ghdr.innerHTML=`<span class="log-date-label">${isoFull(date)}</span><div class="log-date-line"></div>`;group.appendChild(ghdr);byDate[date].forEach(item=>{const isHarvest=item._type==='harvest';const entry=document.createElement('div');entry.className='log-entry';const icon=document.createElement('div');icon.className=`log-entry-icon ${isHarvest?'harvest':'task'}`;icon.innerHTML=`<i class="ti ${isHarvest?'ti-basket':'ti-check'}" aria-hidden="true"></i>`;const title=document.createElement('div');title.className='log-entry-title';title.textContent=isHarvest?'収穫':item.task;entry.append(icon,title);if(isHarvest){const badge=document.createElement('div');badge.className='log-entry-badge';badge.textContent=`${item.amount} ${item.unit}`;entry.appendChild(badge);}if(item.memo){const memoEl=document.createElement('div');memoEl.className='log-entry-memo';memoEl.textContent=item.memo;entry.appendChild(memoEl);}if(item.photos&&item.photos.length){const photosWrap=document.createElement('div');photosWrap.className='log-entry-photos';item.photos.forEach(/** @param {string} path */path=>{const img=/** @type {HTMLImageElement} */(document.createElement('img'));img.className='log-entry-photo-img';const cachedUrl=archivePhotoUrlCache.get(path);if(cachedUrl)img.src=cachedUrl;else getHarvestPhotoUrl(path).then(url=>{if(url){archivePhotoUrlCache.set(path,url);img.src=url;}});img.addEventListener('click',()=>openHarvestPhotoLightbox(archivePhotoUrlCache.get(path)||img.src));photosWrap.appendChild(img);});entry.appendChild(photosWrap);}group.appendChild(entry);});el.appendChild(group);});}
 }

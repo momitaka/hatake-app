@@ -90,7 +90,7 @@ export function syncAisleInputs(){
   /** @type {HTMLInputElement} */ (document.getElementById('s-aisle-rows')).value=gridState.aisleRows.map(r=>r+1).join(', ');
   /** @type {HTMLInputElement} */ (document.getElementById('s-aisle-cols')).value=gridState.aisleCols.map(c=>c+1).join(', ');
 }
-export function resetAll(){if(!permCanEditFarm())return;showConfirm('全データをリセットしますか？',()=>{gridState.cells={};segData.segs={};segData.tasks={};segData.actionLogs={};segData.harvestLogs={};segData.summaryMemo={};segData.archived={};segData.linkGroups={};renderGrid();saveLS();});}
+export function resetAll(){if(!permCanEditFarm())return;showConfirm('全データをリセットしますか？',()=>{gridState.cells={};segData.segs={};segData.tasks={};segData.actionLogs={};segData.harvestLogs={};segData.summaryMemo={};segData.archived={};segData.linkGroups={};segData.harvestGroups={};segData.linkMeta={};renderGrid();saveLS();});}
 
 export function openMaster(){document.getElementById('screen-register').classList.remove('active');document.getElementById('screen-master').classList.add('active');renderMasterList();if(navState.masterVeg)renderMasterDetail();showMasterView('list');}
 export function closeMaster(){document.getElementById('screen-master').classList.remove('active');document.getElementById('screen-register').classList.add('active');renderGrid();}

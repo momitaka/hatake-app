@@ -2,7 +2,7 @@
 // ===== 管理画面（工程表・ログ・収穫） =====
 import { navState, permState, gridState, segData } from './state.js';
 import { getVegKey, vegIconHtml, UNITS, SIZE_LABELS, PHASE_COLORS, stripPhaseSuffix } from './helpers.js';
-import { buildSegs, getVeg, calcMajorStatus, calcProgress, getTaskState, setTaskState, getMilestoneDate, getPhaseTimeline, getMergedLogsByDate, getHarvestSummary, harvestTotalStr, getHarvestLogs, addHarvestLog, removeHarvestLog, getSummaryMemo, setSummaryMemo, getLinkedSids, linkSegs, unlinkOne, detachSegFromGroup, hasAnyRecord, recordKey, setHarvestLogPhoto, setHarvestLogMemo, getWeeklyYieldComparisonData } from './segments.js';
+import { buildSegs, getVeg, calcMajorStatus, calcProgress, getTaskState, setTaskState, getMilestoneDate, getPhaseTimeline, getMergedLogsByDate, getHarvestSummary, harvestTotalStr, getHarvestLogs, addHarvestLog, removeHarvestLog, getSummaryMemo, setSummaryMemo, getLinkedSids, linkSegs, linkHarvest, linkKind, linkBlockReason, canUndoLink, undoLink, LINK_CONSENT, getArchiveEntries, detachSegFromGroup, recordKey, setHarvestLogPhoto, setHarvestLogMemo, getWeeklyYieldComparisonData } from './segments.js';
 import { dispToISO, showTaskDateDialog, showMilestoneDialog, showConfirm, showAlert, showHarvestMemoDialog } from './dialogs.js';
 import { saveLS, getLastTab, setLastTab } from './storage.js';
 import { isoShort, isoFull, daysBetween, todayISO, addDaysISO, junLabel } from './date-utils.js';
@@ -408,24 +408,28 @@ export function renderLogTab(el,seg){
   const linkBox=document.createElement('div');linkBox.className='summary-memo-box';
   linkBox.innerHTML='<div class="summary-memo-header"><i class="ti ti-link" style="color:#9c9a93"></i>連携中の栽培区画</div>';
   const linkBody=document.createElement('div');linkBody.className='summary-memo-body';
-  const linkInfo=document.createElement('div');linkInfo.style.cssText='font-size:var(--fs-sm);line-height:1.8;color:'+(linkedOthers.length?'var(--color-text-secondary)':'var(--color-text-tertiary)');
-  linkInfo.textContent=linkedOthers.length?linkedOthers.map(s=>{const ss=segData.segs[s];return `${ss.row+1}行 ${Math.min(...ss.cols)+1}〜${Math.max(...ss.cols)+1}列`;}).join('、'):'他の栽培区画とは連携していません。';
+  const kind=linkKind(navState.seg);
+  const ended=getLinkedSids(navState.seg).filter(s=>s!==navState.seg&&segData.archived[s]).map(s=>segData.archived[s]);
+  const linkInfo=document.createElement('div');linkInfo.style.cssText='font-size:var(--fs-sm);line-height:1.8;color:'+(kind?'var(--color-text-secondary)':'var(--color-text-tertiary)');
+  const place=/** @param {{row:number,cols:number[]}} ss */ss=>`${ss.row+1}行 ${Math.min(...ss.cols)+1}〜${Math.max(...ss.cols)+1}列`;
+  linkInfo.style.whiteSpace='pre-wrap';
+  linkInfo.textContent=kind?`${kind==='same'?'同一連携（記録はすべて共通）':'収穫のみ連携（収穫だけ共通）'}\n${[...linkedOthers.map(s=>place(segData.segs[s])),...ended.map(a=>`${place(a)}（終了）`)].join('、')}`:'他の栽培区画とは連携していません。';
   linkBody.appendChild(linkInfo);
   if(permCanEditFarm()){
     const linkBtnRow=document.createElement('div');linkBtnRow.style.cssText='display:flex;gap:8px;margin-top:8px';
     const linkAddBtn=document.createElement('button');linkAddBtn.className='btn';linkAddBtn.style.cssText='font-size:var(--fs-xs);padding:6px 10px;flex:1';linkAddBtn.innerHTML='<i class="ti ti-link"></i> 他の栽培区画と連携する';
     linkAddBtn.addEventListener('click',()=>showLinkPicker(navState.seg));
     linkBtnRow.appendChild(linkAddBtn);
-    if(linkedOthers.length){
-      const linkRmBtn=document.createElement('button');linkRmBtn.style.cssText='font-size:var(--fs-xs);padding:6px 10px;flex:1;border-radius:var(--border-radius-md);border:0.5px solid #e57373;background:#fff5f5;color:#c62828;cursor:pointer';linkRmBtn.innerHTML='<i class="ti ti-unlink"></i> この栽培区画の連携を解除';
-      linkRmBtn.addEventListener('click',()=>{showConfirm('この栽培区画をグループから外します。\nこれまでの記録はこの栽培区画にそのまま引き継がれます。\nよろしいですか？',()=>{unlinkOne(navState.seg);buildSegs();saveLS();renderManage();});});
-      linkBtnRow.appendChild(linkRmBtn);
+    if(canUndoLink(navState.seg)){
+      const undoBtn=document.createElement('button');undoBtn.className='btn';undoBtn.style.cssText='font-size:var(--fs-xs);padding:6px 10px;flex:1';undoBtn.innerHTML='<i class="ti ti-arrow-back-up"></i> 直前の連携を取り消す';
+      undoBtn.addEventListener('click',()=>{showConfirm('直前の連携を取り消して、連携する前の状態に戻します。\nよろしいですか？',()=>{undoLink(navState.seg);buildSegs();saveLS();renderManage();},{okLabel:'取り消す',cancelLabel:'やめる'});});
+      linkBtnRow.appendChild(undoBtn);
     }
     linkBody.appendChild(linkBtnRow);
   }
   linkBox.appendChild(linkBody);summary.appendChild(linkBox);
   const memoBox=document.createElement('div');memoBox.className='summary-memo-box';memoBox.innerHTML='<div class="summary-memo-header"><i class="ti ti-notes" style="color:#9c9a93"></i>全体メモ</div>';const memoBody=document.createElement('div');memoBody.className='summary-memo-body';const memoTa=document.createElement('textarea');memoTa.className='summary-memo-ta';memoTa.placeholder='ここでの栽培を振り返って...';memoTa.value=getSummaryMemo(navState.seg);const memoSave=document.createElement('button');memoSave.className='summary-save-btn';memoSave.innerHTML='<i class="ti ti-device-floppy" style="font-size:var(--fs-xs)"></i>保存';memoSave.addEventListener('click',()=>{setSummaryMemo(navState.seg,memoTa.value);memoSave.textContent='保存しました';setTimeout(()=>{memoSave.innerHTML='<i class="ti ti-device-floppy" style="font-size:var(--fs-xs)"></i>保存';},1200);});memoBody.append(memoTa,memoSave);memoBox.appendChild(memoBody);summary.appendChild(memoBox);
-  const archiveCount=Object.values(segData.archived).filter(a=>a.cropId===seg.crop).length;
+  const archiveCount=getArchiveEntries().filter(a=>a.cropId===seg.crop).length;
   if(archiveCount>0){
     const archBox=document.createElement('div');archBox.className='summary-memo-box';archBox.style.cursor='pointer';
     archBox.innerHTML=`<div class="summary-memo-header"><i class="ti ti-archive" style="color:#9c9a93"></i>過去の栽培記録<span style="margin-left:auto;color:var(--color-text-success);font-weight:600;display:flex;align-items:center;gap:2px">${archiveCount}件<i class="ti ti-chevron-right" style="font-size:var(--fs-xs)"></i></span></div>`;
@@ -444,7 +448,7 @@ export function renderLogTab(el,seg){
   completeBtn.addEventListener('click',()=>openCompleteConfirm(navState.seg));
   completeBar.appendChild(completeBtn);
   const delDivider=document.createElement('hr');delDivider.style.cssText='border:none;border-top:0.5px solid var(--color-border-tertiary);margin:16px 0';completeBar.appendChild(delDivider);
-  const deleteBtn=document.createElement('button');deleteBtn.style.cssText='margin-top:0;width:100%;font-size:var(--fs-sm);padding:8px;border-radius:var(--border-radius-md);border:0.5px solid #e57373;background:#fff5f5;color:#c62828;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px';deleteBtn.innerHTML='<i class="ti ti-trash"></i>この栽培区画の登録を削除';deleteBtn.addEventListener('click',()=>{showConfirm('この栽培区画の登録を削除します。\n作業記録や収穫記録も失われます。\nよろしいですか？',()=>{const sid=navState.seg;const photoSegKey=recordKey(sid);const wasLinked=getLinkedSids(sid).length>1;detachSegFromGroup(sid);Object.keys(gridState.cells).forEach(k=>{if(gridState.cells[k]&&gridState.cells[k].segId===sid)delete gridState.cells[k];});delete segData.tasks[sid];delete segData.actionLogs[sid];delete segData.harvestLogs[sid];delete segData.summaryMemo[sid];delete segData.linkGroups[sid];buildSegs();saveLS();goBack();renderGrid();if(!wasLinked)deleteHarvestPhotosForSeg(photoSegKey);});});
+  const deleteBtn=document.createElement('button');deleteBtn.style.cssText='margin-top:0;width:100%;font-size:var(--fs-sm);padding:8px;border-radius:var(--border-radius-md);border:0.5px solid #e57373;background:#fff5f5;color:#c62828;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px';deleteBtn.innerHTML='<i class="ti ti-trash"></i>この栽培区画の登録を削除';deleteBtn.addEventListener('click',()=>{const kind=linkKind(navState.seg);const lost=kind==='same'?'記録は連携先の区画に残ります。':kind==='harvest'?'収穫記録は連携先の区画に残ります。\nこの区画の作業記録と全体メモは失われます。':'作業記録や収穫記録も失われます。';showConfirm(`この栽培区画の登録を削除します。\n${lost}\nよろしいですか？`,()=>{const sid=navState.seg;const photoSegKey=recordKey(sid);const wasLinked=getLinkedSids(sid).length>1;detachSegFromGroup(sid);Object.keys(gridState.cells).forEach(k=>{if(gridState.cells[k]&&gridState.cells[k].segId===sid)delete gridState.cells[k];});delete segData.tasks[sid];delete segData.actionLogs[sid];delete segData.harvestLogs[sid];delete segData.summaryMemo[sid];delete segData.linkGroups[sid];buildSegs();saveLS();goBack();renderGrid();if(!wasLinked)deleteHarvestPhotosForSeg(photoSegKey);});});
   completeBar.appendChild(deleteBtn);el.appendChild(completeBar);
 }
 
@@ -452,7 +456,12 @@ export function renderLogTab(el,seg){
 function showLinkPicker(sid){
   buildSegs();
   const linked=new Set(getLinkedSids(sid));
-  const candidates=Object.values(segData.segs).filter(s=>s.crop&&!linked.has(s.id));
+  const current=linkKind(sid),crop=segData.segs[sid]&&segData.segs[sid].crop;
+  // 連携済みの区画は種類を変えられないので、選択欄は出さない
+  document.getElementById('dlg-link-kind').style.display=current?'none':'flex';
+  const radios=/** @type {NodeListOf<HTMLInputElement>} */(document.querySelectorAll('input[name="link-kind"]'));
+  radios.forEach(r=>{r.checked=r.value===current;});
+  const candidates=Object.values(segData.segs).filter(s=>s.crop===crop&&!linked.has(s.id)&&(!current||!linkKind(s.id)||linkKind(s.id)===current));
   const list=document.getElementById('dlg-link-list');list.innerHTML='';
   const checked=new Set();
   if(!candidates.length){
@@ -473,12 +482,12 @@ function showLinkPicker(sid){
   confirmBtn.onclick=()=>{
     if(!checked.size){close();return;}
     const targets=[...checked];
-    const doMerge=()=>{linkSegs(sid,targets);buildSegs();saveLS();close();renderManage();};
-    if(hasAnyRecord(sid)||targets.some(hasAnyRecord)){
-      showConfirm('連携すると、工程表・収穫記録・全体メモがこの栽培区画とまとめて1つになります。\n\n・工程表は、進んでいる方の状態に統合されます\n・収穫量の合計は、両方の数字を足し算した値になります\n・一度連携すると、あとで元の別々の記録には戻せません\n\nよろしいですか？',doMerge,{align:'left',fontSize:'var(--fs-sm)'});
-    }else{
-      doMerge();
-    }
+    const picked=[...radios].find(r=>r.checked);
+    if(!picked){showAlert('連携の種類を選んでください。');return;}
+    const kind=/** @type {'same'|'harvest'} */(picked.value);
+    const reason=linkBlockReason(kind,[sid,...targets]);
+    if(reason){showAlert(reason);return;}
+    showConfirm(LINK_CONSENT[kind],()=>{(kind==='same'?linkSegs:linkHarvest)(sid,targets);buildSegs();saveLS();close();renderManage();},{align:'left',fontSize:'var(--fs-sm)',okLabel:'了承して連携する',cancelLabel:'やめる'});
   };
   cancelBtn.onclick=()=>close();
   dlg.style.display='flex';

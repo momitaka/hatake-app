@@ -27,7 +27,7 @@ export function showMilestoneDialog(type){
   }
   dlg.style.display='flex';
 }
-/** @param {string} msg @param {() => void} onOk @param {{align?:string,fontSize?:string}} [opts] 長文・箇条書きなど、既定の中央揃え・fs-baseでは読みにくいメッセージ用の表示調整 */
+/** @param {string} msg @param {() => void} onOk @param {{align?:string,okLabel?:string,cancelLabel?:string,fontSize?:string}} [opts] 長文・箇条書きなど、既定の中央揃え・fs-baseでは読みにくいメッセージ用の表示調整 */
 export function showConfirm(msg, onOk, opts={}){
   const msgEl=document.getElementById('dlg-custom-confirm-msg');
   msgEl.textContent=msg;
@@ -37,6 +37,8 @@ export function showConfirm(msg, onOk, opts={}){
   const okBtn=document.getElementById('dlg-custom-confirm-ok');
   const cancelBtn=document.getElementById('dlg-custom-confirm-cancel');
   const close=()=>{dlg.style.display='none';okBtn.onclick=null;cancelBtn.onclick=null;};
+  okBtn.textContent=opts.okLabel||'OK';
+  cancelBtn.textContent=opts.cancelLabel||'キャンセル';
   okBtn.onclick=()=>{close();onOk();};
   cancelBtn.onclick=()=>close();
   dlg.style.display='flex';

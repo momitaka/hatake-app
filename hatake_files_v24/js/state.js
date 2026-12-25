@@ -35,8 +35,10 @@ export const masterData={vegMaster:{},customIcons:{}};
 // buildSegs()で毎回再構築される派生データで永続化されない。
 // linkGroups: 非隣接区画を「同じ野菜」として連携させた際のエイリアス→代表segIdのマップ。
 // 値（代表segId）が他のマップ（tasks/harvestLogs/actionLogs/summaryMemo）の実データキーになる。
-/** @type {{segs: Object<string, any>, tasks: Object<string, any>, actionLogs: Object<string, any>, harvestLogs: Object<string, any>, summaryMemo: Object<string, any>, archived: Object<string, any>, linkGroups: Object<string, string>}} */
-export const segData={segs:{},tasks:{},actionLogs:{},harvestLogs:{},summaryMemo:{},archived:{},linkGroups:{}};
+// harvestGroups: 「収穫のみ連携」のエイリアス→代表segId。記録は区画ごとに持ったまま、収穫だけまとめて表示する。
+// linkMeta: 代表segId→直近の連携操作の控え(取り消し用)
+/** @type {{segs: Object<string, any>, tasks: Object<string, any>, actionLogs: Object<string, any>, harvestLogs: Object<string, any>, summaryMemo: Object<string, any>, archived: Object<string, any>, harvestGroups: Object<string, string>, linkMeta: Object<string, any>, linkGroups: Object<string, string>}} */
+export const segData={segs:{},tasks:{},actionLogs:{},harvestLogs:{},summaryMemo:{},archived:{},linkGroups:{},harvestGroups:{},linkMeta:{}};
 // グリッドの物理構造。保存キー名（cells/COLS/ROWS/aisleRows/aisleCols）は
 // データ互換のため変更しない。COLS/ROWSはcols/rowsに短縮する。
 /** @type {{cells: Object<string, any>, cols: number, rows: number, aisleRows: number[], aisleCols: number[]}} */

@@ -2,10 +2,11 @@
 // ===== 区画登録ダイアログ =====
 import { dragState, masterData, gridState, segData, addVegState } from './state.js';
 import { K, todayISO, daysBetween } from './date-utils.js';
-import { getVeg, ROTATION_FAMILIES, checkRotation, getPlotHistoryGroups, buildSegs, linkSegs } from './segments.js';
+import { getVeg, ROTATION_FAMILIES, checkRotation, getPlotHistoryGroups, buildSegs, linkSegs, linkKind, linkBlockReason, LINK_CONSENT } from './segments.js';
 import { vegIconHtml } from './helpers.js';
 import { saveLS } from './storage.js';
 import { openMaster } from './grid-settings.js';
+import { showConfirm, showAlert } from './dialogs.js';
 
 /** 登録ダイアログで選択中の連携先sid（登録と同時に連携する候補） @type {Set<string>} */
 let regLinkChecked=new Set();
@@ -18,6 +19,28 @@ function updateSaveEnabled(){
   /** @type {HTMLButtonElement} */ (document.getElementById('dlg-save')).disabled=!cropId&&!regLinkChecked.size;
 }
 
+/** 登録と同時の連携は同一連携だけ。作業開始日が同じ区画（レシピ選択済みなら同じレシピ）を候補にする */
+function renderLinkCandidates(){
+  const date=/** @type {HTMLInputElement} */ (document.getElementById('dlg-date-input')).value;
+  const cropId=/** @type {HTMLSelectElement} */ (document.getElementById('dlg-crop')).value;
+  const candidates=Object.values(segData.segs).filter(s=>s.crop&&(!cropId||s.crop===cropId)&&s.plantDate===date&&linkKind(s.id)!=='harvest');
+  regLinkChecked=new Set([...regLinkChecked].filter(id=>candidates.some(s=>s.id===id)));
+  const list=document.getElementById('dlg-link-candidates');
+  list.innerHTML='';
+    candidates.forEach(s=>{
+      const v=getVeg(s.crop);
+      const row=document.createElement('label');row.style.cssText='display:flex;align-items:center;gap:8px;font-size:var(--fs-sm);padding:6px 8px;border-radius:var(--border-radius-md);cursor:pointer';
+      row.addEventListener('mouseenter',()=>{row.style.background='var(--color-background-secondary)';});
+      row.addEventListener('mouseleave',()=>{row.style.background='';});
+      const cb=document.createElement('input');cb.type='checkbox';cb.checked=regLinkChecked.has(s.id);cb.addEventListener('change',()=>{if(cb.checked)regLinkChecked.add(s.id);else regLinkChecked.delete(s.id);updateLinkLabel();updateSaveEnabled();});
+      const rowLetter=String.fromCharCode(65+s.row),colStart=Math.min(...s.cols)+1,colEnd=Math.max(...s.cols)+1;
+      const loc=colStart===colEnd?`${rowLetter}${colStart}`:`${rowLetter}${colStart}〜${rowLetter}${colEnd}`;
+      const label=document.createElement('span');label.innerHTML=`${v?vegIconHtml(v,16):''} ${v?v.name:'不明'}（${loc}）`;
+      row.append(cb,label);list.appendChild(row);
+    });
+  if(!candidates.length){const p=document.createElement('div');p.style.cssText='font-size:var(--fs-xs);color:var(--color-text-tertiary);padding:6px 8px';p.textContent='選べる栽培区画はありません。';list.appendChild(p);}
+  updateLinkLabel();updateSaveEnabled();
+}
 export function showRegDlg(){
   // grid.js⇄registration-dialog.jsは相互依存（grid.jsがshowRegDlgを使う）のため
   // 循環import回避のためpopulateCropSelect/renderGridはwindow経由で参照する
@@ -54,35 +77,17 @@ export function showRegDlg(){
     histBox.style.display='block';
   }
   regLinkChecked=new Set();
-  const candidates=Object.values(segData.segs).filter(s=>s.crop);
-  const linkField=document.getElementById('dlg-link-field');
   const linkBody=document.getElementById('dlg-link-body');
-  const linkChevron=document.getElementById('dlg-link-chevron');
-  const list=document.getElementById('dlg-link-candidates');
-  list.innerHTML='';
   linkBody.style.display='none';
-  linkChevron.className='ti ti-chevron-down';
-  updateLinkLabel();
-  if(noVeg||!candidates.length){
-    linkField.style.display='none';
-  }else{
-    linkField.style.display='';
-    candidates.forEach(s=>{
-      const v=getVeg(s.crop);
-      const row=document.createElement('label');row.style.cssText='display:flex;align-items:center;gap:8px;font-size:var(--fs-sm);padding:6px 8px;border-radius:var(--border-radius-md);cursor:pointer';
-      row.addEventListener('mouseenter',()=>{row.style.background='var(--color-background-secondary)';});
-      row.addEventListener('mouseleave',()=>{row.style.background='';});
-      const cb=document.createElement('input');cb.type='checkbox';cb.addEventListener('change',()=>{if(cb.checked)regLinkChecked.add(s.id);else regLinkChecked.delete(s.id);updateLinkLabel();updateSaveEnabled();});
-      const rowLetter=String.fromCharCode(65+s.row),colStart=Math.min(...s.cols)+1,colEnd=Math.max(...s.cols)+1;
-      const loc=colStart===colEnd?`${rowLetter}${colStart}`:`${rowLetter}${colStart}〜${rowLetter}${colEnd}`;
-      const label=document.createElement('span');label.innerHTML=`${v?vegIconHtml(v,16):''} ${v?v.name:'不明'}（${loc}）`;
-      row.append(cb,label);list.appendChild(row);
-    });
-  }
+  document.getElementById('dlg-link-chevron').className='ti ti-chevron-down';
+  document.getElementById('dlg-link-field').style.display=!noVeg&&Object.values(segData.segs).some(s=>s.crop)?'':'none';
+  renderLinkCandidates();
   document.getElementById('dlg-register').style.display='flex';
   window._regDlgOpenTime=Date.now();
 }
+document.getElementById('dlg-date-input').addEventListener('change',renderLinkCandidates);
 document.getElementById('dlg-crop').addEventListener('change',()=>{
+  renderLinkCandidates();
   const cropId=/** @type {HTMLSelectElement} */ (document.getElementById('dlg-crop')).value;
   updateSaveEnabled();
   const warn=document.getElementById('dlg-rotation-warn');
@@ -115,10 +120,16 @@ document.getElementById('dlg-save').addEventListener('click',()=>{
     cropId=(segData.segs[targets[0]]||{}).crop;
     if(!cropId)return;
   }
+  const register=()=>{
   document.getElementById('dlg-register').style.display='none';
   const sid=`s_${dragState.pendingRow}_${dragState.pendingStart}_${Date.now()}`;
   for(let c=dragState.pendingStart;c<=dragState.pendingEnd;c++){const k=K(dragState.pendingRow,c);if(!gridState.cells[k]||!gridState.cells[k].crop)gridState.cells[k]={segId:sid,crop:cropId,plantDate:date};}
   dragState.pendingRow=-1;dragState.pendingStart=-1;dragState.pendingEnd=-1;buildSegs();
   if(targets.length){linkSegs(targets[0],[sid,...targets.slice(1)]);}
   window.renderGrid();saveLS();
+  };
+  if(!targets.length){register();return;}
+  const reason=linkBlockReason('same',targets);
+  if(reason){showAlert(reason);return;}
+  showConfirm(LINK_CONSENT.same,register,{align:'left',fontSize:'var(--fs-sm)',okLabel:'了承して連携する',cancelLabel:'やめる'});
 });

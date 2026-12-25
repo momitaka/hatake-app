@@ -1,5 +1,6 @@
 // @ts-check
 // ===== 栽培レシピ（マスタ）画面 =====
+import { getArchiveEntries } from './segments.js';
 import { masterData, navState, permState, gridState, addVegState, segData, SUPABASE_ANON_KEY } from './state.js';
 import { getVegKey, vegIconHtml, FAMILIES, GROW_METHOD_OPTIONS, SEASON_OPTIONS, REGION_OPTIONS, optionLabel, SCHEDULE_EVENT_OPTIONS, MONTH_PART_OPTIONS, SCHEDULE_CONSTRAINT_TYPE_OPTIONS, scheduleEventVisibility } from './helpers.js';
 import { showAlert, showConfirm, showTextPromptDialog } from './dialogs.js';
@@ -201,7 +202,7 @@ export function renderMasterList(){
     const row=document.createElement('div');row.style.cssText='display:flex;align-items:center;gap:8px';
     row.innerHTML=`<span style="display:inline-flex;align-items:center">${vegIconHtml(veg,20)}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-sm)">${veg.name}${veg.variety?'<br><span style="font-size:var(--fs-xs);color:#9c9a93">'+veg.variety+'</span>':''}${metaLine}</span><span class="master-list-item-badge ${hasRM?'':'empty'}">${hasRM?'有':'未'}</span>`;
     item.appendChild(row);
-    const archiveCount=Object.values(segData.archived).filter(a=>a.cropId===veg.id).length;
+    const archiveCount=getArchiveEntries().filter(a=>a.cropId===veg.id).length;
     if(archiveCount>0){
       const archRow=document.createElement('div');
       archRow.style.cssText='margin-top:6px;padding-top:6px;border-top:0.5px solid var(--color-border-tertiary);display:flex;align-items:center;gap:5px;font-size:var(--fs-xs);color:var(--color-text-success);cursor:pointer';

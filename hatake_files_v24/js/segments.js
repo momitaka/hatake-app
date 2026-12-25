@@ -51,12 +51,23 @@ export function segIsRegistered(sid){return !!(segData.segs[sid]&&segData.segs[s
 // summaryMemoの実データは常に代表sidのキーに集約する。代表sid自身はlinkGroupsのキーにならない。
 /** @param {string} sid @returns {string} 実データが格納されているキー（代表sid。未連携ならsid自身）*/
 export function recordKey(sid){return (segData.linkGroups&&segData.linkGroups[sid])||sid}
-/** @param {string} sid @returns {string[]} 同じグループに属する全sid（未連携ならsid自身のみ） */
-export function getLinkedSids(sid){
-  const rep=recordKey(sid);
-  const aliases=Object.keys(segData.linkGroups||{}).filter(k=>segData.linkGroups[k]===rep);
-  return Array.from(new Set([rep,...aliases]));
+// 連携は2種類。1つのグループは1種類だけ。
+//  same    = 同一連携(linkGroups): 工程・写真・メモ・収穫を1つの記録にまとめる
+//  harvest = 収穫のみ連携(harvestGroups): 記録は区画ごとに持ったまま、収穫だけまとめて表示する
+function membersOf(map,sid){
+  const rep=(map&&map[sid])||sid;
+  return Array.from(new Set([rep,...Object.keys(map||{}).filter(k=>map[k]===rep)]));
 }
+/** @param {string} sid @returns {'same'|'harvest'|null} */
+export function linkKind(sid){
+  if(membersOf(segData.linkGroups,sid).length>1)return 'same';
+  if(membersOf(segData.harvestGroups,sid).length>1)return 'harvest';
+  return null;
+}
+/** @param {string} sid @returns {string[]} 連携しているsid全て（未連携ならsid自身のみ） */
+export function getLinkedSids(sid){return membersOf(linkKind(sid)==='harvest'?segData.harvestGroups:segData.linkGroups,sid)}
+/** @param {string} sid @returns {string} 収穫を1回だけ数えるためのキー（作の代表sid） */
+export function cropKey(sid){return (segData.harvestGroups&&segData.harvestGroups[sid])||recordKey(sid)}
 function cloneVal(v){return v!=null?JSON.parse(JSON.stringify(v)):v}
 /** @param {string|{date:string,memo?:string}} raw 実施日1件を{date,memo}形式に正規化する（旧データはdateのみの文字列で保存されているため、そちらにも対応） @returns {{date:string,memo:string}} */
 function normDoneDate(raw){return typeof raw==='string'?{date:raw,memo:''}:{date:(raw&&raw.date)||'',memo:(raw&&raw.memo)||''}}
@@ -89,6 +100,8 @@ function mergeTaskMaps(a,b){
   Object.keys(b||{}).forEach(tid=>{
     if(!out[tid]){out[tid]=b[tid];return;}
     const x=out[tid],y=b[tid];
+    if(!taskHasContent(y))return;
+    if(!taskHasContent(x)){out[tid]=y;return;}
     const byDate=/** @type {Object<string,{date:string,memo:string}>} */({});
     [...(x.doneDates||[]).map(normDoneDate),...(y.doneDates||[]).map(normDoneDate)].forEach(d=>{if(!byDate[d.date])byDate[d.date]={...d};else byDate[d.date].memo=mergeMemo(byDate[d.date].memo,d.memo);});
     const doneDates=Object.values(byDate).sort((p,q)=>p.date.localeCompare(q.date));
@@ -97,21 +110,45 @@ function mergeTaskMaps(a,b){
   });
   return out;
 }
-/** @param {string} sid @returns {boolean} 工程表の実施記録・収穫記録・全体メモのいずれかに実績があるか（連携時の確認アラート表示判定に使用） */
-export function hasAnyRecord(sid){
-  const k=recordKey(sid);
-  const tasks=segData.tasks[k];
-  const hasTask=!!tasks&&Object.values(tasks).some(t=>t.done||t.skip||(t.doneDates&&t.doneDates.length));
-  const hasHarvest=(segData.harvestLogs[k]||[]).length>0;
-  const hasMemo=!!(segData.summaryMemo[k]||'').trim();
-  return hasTask||hasHarvest||hasMemo;
+/** 連携する前に了承してもらう制約（TSK-145） */
+export const LINK_CONSENT={
+  same:'同一連携\n\n・どちらの区画で記録しても、同じ記録になります。予定日も共通です\n・連携は解除できません。片方の区画だけを終了することはできます\n・まとめた記録は、区画ごとに分け直せません\n・取り消せるのは、記録があるのが片方だけで、連携した後に何も記録していない間です\n・過去の記録は、すべての区画を終了してから1件になります',
+  harvest:'収穫のみ連携\n\n・収穫はまとめて数えます。工程・写真・メモは区画ごとです\n・連携は解除できません。片方の区画だけを終了することはできます\n・連携した後の収穫は、区画ごとに分けられません\n・取り消せるのは、連携した後に収穫を記録していない間です\n・過去の記録は、すべての区画を終了してから1件になります',
+};
+const taskHasContent=(/** @type {any} */t)=>!!(t&&(t.done||t.skip||(t.doneDates&&t.doneDates.length)||(t.photos&&t.photos.some(Boolean))));
+/** 区画の記録の中身だけを文字列にする（連携の取り消し可否の判定用。空の入れ物は無視する） @param {string} key */
+function recordDigest(key){
+  const tasks=segData.tasks[key]||{};
+  const t=Object.keys(tasks).filter(id=>taskHasContent(tasks[id])).sort().map(id=>[id,tasks[id]]);
+  const h=segData.harvestLogs[key]||[],a=segData.actionLogs[key]||[],m=(segData.summaryMemo[key]||'').trim();
+  return t.length||h.length||a.length||m?JSON.stringify([t,h,a,m]):'';
 }
+/** 連携できない理由を返す。できる場合はnull @param {'same'|'harvest'} kind @param {string[]} sids @returns {string|null} */
+export function linkBlockReason(kind,sids){
+  const crops=new Set(sids.map(s=>segData.segs[s]&&segData.segs[s].crop).filter(Boolean));
+  if(crops.size>1)return '同じ栽培レシピの栽培区画だけを連携できます。';
+  if(sids.some(s=>{const k=linkKind(s);return k&&k!==kind;}))return '別の種類の連携をしている栽培区画は選べません。';
+  if(kind==='same'){
+    const photos=/** @type {Object<string,Set<string>>} */({});
+    Array.from(new Set(sids.map(recordKey))).forEach(k=>Object.entries(segData.tasks[k]||{}).forEach(([tid,t])=>{
+      (t.photos||[]).filter(Boolean).forEach(/** @param {string} p */p=>{(photos[tid]||(photos[tid]=new Set())).add(p);});
+    }));
+    if(Object.values(photos).some(set=>set.size>2))return 'この工程の写真が合計3枚以上あります。2枚に減らすか、収穫のみ連携にしてください。';
+  }
+  return null;
+}
+function harvestIdsOf(/** @type {string[]} */keys){return keys.flatMap(k=>(segData.harvestLogs[k]||[]).map(h=>h.id));}
 /** repSidを代表として、otherSids（既に連携済みのグループごと）を統合する */
 export function linkSegs(repSid,otherSids){
   if(!segData.linkGroups)segData.linkGroups={};
   // 代表でない区画の画面や登録ダイアログから呼ばれても、記録はグループの代表にまとめる
   // (そうしないと足した区画の記録が共有されず、後の解除で上書きされて消える)
   const rep=recordKey(repSid);
+  const keys=Array.from(new Set([rep,...otherSids.map(recordKey)]));
+  if(keys.length<2)return;
+  // 記録がある区画が多くて1つなら、何も記録していない間は取り消せる
+  const owners=keys.filter(recordDigest);
+  const oldMembers=keys.map(k=>membersOf(segData.linkGroups,k));
   otherSids.forEach(rawSid=>{
     const otherKey=recordKey(rawSid);
     if(otherKey===rep)return;
@@ -124,55 +161,125 @@ export function linkSegs(repSid,otherSids){
     Object.keys(segData.linkGroups).forEach(k=>{if(segData.linkGroups[k]===otherKey)segData.linkGroups[k]=rep;});
     segData.linkGroups[otherKey]=rep;
   });
+  if(!segData.linkMeta)segData.linkMeta={};
+  keys.forEach(k=>{delete segData.linkMeta[k];});
+  if(owners.length<=1)segData.linkMeta[rep]={kind:'same',groups:oldMembers,owner:owners[0]||null,digest:recordDigest(rep)};
   saveLS();
 }
-/** sidをグループから切り離す。sidは現時点までの共有記録を自分専用に複製して引き継ぐ */
-export function unlinkOne(sid){
-  if(!segData.linkGroups)segData.linkGroups={};
-  const key=recordKey(sid);
-  if(key===sid){
-    const aliases=Object.keys(segData.linkGroups).filter(k=>segData.linkGroups[k]===sid);
-    if(!aliases.length)return;
-    const newRep=aliases[0];
-    segData.tasks[newRep]=cloneVal(segData.tasks[sid]);
-    segData.harvestLogs[newRep]=cloneVal(segData.harvestLogs[sid]);
-    segData.actionLogs[newRep]=cloneVal(segData.actionLogs[sid]);
-    segData.summaryMemo[newRep]=segData.summaryMemo[sid];
-    aliases.forEach(a=>{if(a===newRep)delete segData.linkGroups[a];else segData.linkGroups[a]=newRep;});
-  }else{
-    segData.tasks[sid]=cloneVal(segData.tasks[key]);
-    segData.harvestLogs[sid]=cloneVal(segData.harvestLogs[key]);
-    segData.actionLogs[sid]=cloneVal(segData.actionLogs[key]);
-    segData.summaryMemo[sid]=segData.summaryMemo[key];
-    delete segData.linkGroups[sid];
+/** 収穫のみ連携。記録は動かさない @param {string} repSid @param {string[]} otherSids */
+export function linkHarvest(repSid,otherSids){
+  if(!segData.harvestGroups)segData.harvestGroups={};
+  const map=segData.harvestGroups;
+  const rep=map[repSid]||repSid;
+  const keys=Array.from(new Set([rep,...otherSids.map(s=>map[s]||s)]));
+  if(keys.length<2)return;
+  const oldMembers=keys.map(k=>membersOf(map,k));
+  keys.slice(1).forEach(k=>{
+    Object.keys(map).forEach(a=>{if(map[a]===k)map[a]=rep;});
+    map[k]=rep;
+  });
+  if(!segData.linkMeta)segData.linkMeta={};
+  keys.forEach(k=>{delete segData.linkMeta[k];});
+  segData.linkMeta[rep]={kind:'harvest',groups:oldMembers,harvestIds:harvestIdsOf(membersOf(map,rep))};
+  saveLS();
+}
+/** @param {string} sid @returns {boolean} 直近の連携を取り消せるか */
+export function canUndoLink(sid){
+  const kind=linkKind(sid);if(!kind)return false;
+  const members=getLinkedSids(sid),rep=members[0];
+  const meta=segData.linkMeta&&segData.linkMeta[rep];
+  if(!meta||meta.kind!==kind)return false;
+  if(members.some(s=>!segData.segs[s]))return false; // 終了した区画がある
+  if(kind==='harvest')return harvestIdsOf(members).every(id=>meta.harvestIds.includes(id));
+  return recordDigest(rep)===meta.digest;
+}
+/** 直近の連携を取り消して、連携前のまとまりに戻す @param {string} sid */
+export function undoLink(sid){
+  if(!canUndoLink(sid))return;
+  const kind=linkKind(sid),rep=getLinkedSids(sid)[0];
+  const meta=segData.linkMeta[rep];
+  const map=kind==='harvest'?segData.harvestGroups:segData.linkGroups;
+  getLinkedSids(sid).forEach(s=>{delete map[s];});
+  meta.groups.forEach(/** @param {string[]} g */g=>{g.slice(1).forEach(s=>{map[s]=g[0];});});
+  if(kind==='same'&&meta.owner&&meta.owner!==rep){
+    const to=meta.owner;
+    [segData.tasks,segData.harvestLogs,segData.actionLogs,segData.summaryMemo].forEach(store=>{
+      const v=store[rep];
+      if(v&&Object.keys(v).length)store[to]=v; // 空の入れ物は作らない
+      delete store[rep];
+    });
   }
+  delete segData.linkMeta[rep];
   saveLS();
 }
 /** 区画の登録を完全に削除する前に呼ぶ。sid自身のデータは複製せず、残りのグループの代表を立て直すだけ行う */
 export function detachSegFromGroup(sid){
   if(!segData.linkGroups)segData.linkGroups={};
-  const key=recordKey(sid);
-  if(key!==sid){delete segData.linkGroups[sid];return;}
-  const aliases=Object.keys(segData.linkGroups).filter(k=>segData.linkGroups[k]===sid);
-  if(!aliases.length)return;
-  const newRep=aliases[0];
-  segData.tasks[newRep]=segData.tasks[sid];
-  segData.harvestLogs[newRep]=segData.harvestLogs[sid];
-  segData.actionLogs[newRep]=segData.actionLogs[sid];
-  segData.summaryMemo[newRep]=segData.summaryMemo[sid];
-  aliases.forEach(a=>{if(a===newRep)delete segData.linkGroups[a];else segData.linkGroups[a]=newRep;});
+  const kind=linkKind(sid);if(!kind)return;
+  const map=kind==='harvest'?segData.harvestGroups:segData.linkGroups;
+  const members=getLinkedSids(sid);
+  if(segData.linkMeta)delete segData.linkMeta[members[0]];
+  const rest=members.filter(s=>s!==sid),newRep=map[sid]||rest[0];
+  // 収穫は共有の記録なので、削除する区画の分は残る区画へ移す
+  if(kind==='harvest')segData.harvestLogs[newRep]=mergeHarvestLogs(segData.harvestLogs[newRep]||[],segData.harvestLogs[sid]||[]);
+  else if(!map[sid]){
+    segData.tasks[newRep]=segData.tasks[sid];
+    segData.harvestLogs[newRep]=segData.harvestLogs[sid];
+    segData.actionLogs[newRep]=segData.actionLogs[sid];
+    segData.summaryMemo[newRep]=segData.summaryMemo[sid];
+  }
+  members.forEach(s=>{delete map[s];});
+  rest.forEach(s=>{if(s!==newRep)map[s]=newRep;});
 }
 export function getTaskState(sid,tid){const k=recordKey(sid);const raw=Object.assign({done:false,skip:false,doneDates:[],photos:[]},(segData.tasks[k]||{})[tid]||{});return Object.assign(raw,{doneDates:(raw.doneDates||[]).map(normDoneDate),photos:raw.photos||[]})}
 export function setTaskState(sid,tid,patch){const k=recordKey(sid);if(!segData.tasks[k])segData.tasks[k]={};segData.tasks[k][tid]=Object.assign(getTaskState(sid,tid),patch);saveLS()}
-export function getHarvestLogs(sid){return segData.harvestLogs[recordKey(sid)]||[]}
+/** 収穫のみ連携の全区画の収穫を、重ねずに並べる。refsは実体の場所（編集・削除用） @param {string} sid @returns {Array<{view:any,refs:Array<{key:string,entry:any}>}>} */
+function harvestEntries(sid){
+  if(linkKind(sid)!=='harvest'){const key=recordKey(sid);return (segData.harvestLogs[key]||[]).map(entry=>({view:entry,refs:[{key,entry}]}));}
+  const out=/** @type {Array<{view:any,refs:Array<{key:string,entry:any}>}>} */([]);
+  getLinkedSids(sid).forEach(key=>(segData.harvestLogs[key]||[]).forEach(entry=>{
+    const same=out.filter(o=>o.refs[0].entry.id===entry.id);
+    const dup=same.find(o=>mergeHarvestLogs([o.view],[entry]).length===1);
+    if(dup){dup.view=mergeHarvestLogs([dup.view],[entry])[0];dup.refs.push({key,entry});return;}
+    // idが同じでも中身が違う記録は両方出し、片方の操作がもう片方に及ばないようにする
+    out.push({view:same.length?{...entry,id:`${entry.id}@${key}`}:entry,refs:[{key,entry}]});
+  }));
+  return out.sort((p,q)=>p.view.date.localeCompare(q.view.date));
+}
+export function getHarvestLogs(sid){return harvestEntries(sid).map(o=>o.view)}
 export function addHarvestLog(sid,entry){const k=recordKey(sid);if(!segData.harvestLogs[k])segData.harvestLogs[k]=[];segData.harvestLogs[k].push(entry);segData.harvestLogs[k].sort((a,b)=>a.date.localeCompare(b.date));saveLS()}
 /** @param {string} sid @param {string} id @returns {any} 削除した収穫記録（Storage上の写真クリーンアップに使うためphotoPathを呼び出し元に返す）。無ければundefined */
-export function removeHarvestLog(sid,id){const k=recordKey(sid);const list=segData.harvestLogs[k]||[];const removed=list.find(x=>x.id===id);segData.harvestLogs[k]=list.filter(x=>x.id!==id);saveLS();return removed;}
+export function removeHarvestLog(sid,id){
+  const found=harvestEntries(sid).find(o=>o.view.id===id);if(!found)return undefined;
+  found.refs.forEach(({key,entry})=>{segData.harvestLogs[key]=segData.harvestLogs[key].filter(x=>x!==entry);});
+  saveLS();return found.view;
+}
+function updateHarvestLog(sid,id,change){const found=harvestEntries(sid).find(o=>o.view.id===id);if(!found)return;found.refs.forEach(r=>change(r.entry));saveLS()}
 /** @param {string} sid @param {string} id @param {string|null} photoPath 収穫記録に紐づく写真のStorageパスを更新する（nullで削除） */
-export function setHarvestLogPhoto(sid,id,photoPath){const k=recordKey(sid);const entry=(segData.harvestLogs[k]||[]).find(x=>x.id===id);if(!entry)return;if(photoPath)entry.photoPath=photoPath;else delete entry.photoPath;saveLS()}
+export function setHarvestLogPhoto(sid,id,photoPath){updateHarvestLog(sid,id,entry=>{if(photoPath)entry.photoPath=photoPath;else delete entry.photoPath;})}
 /** @param {string} sid @param {string} id @param {string} memo 収穫記録にメモを設定する（空文字なら削除） */
-export function setHarvestLogMemo(sid,id,memo){const k=recordKey(sid);const entry=(segData.harvestLogs[k]||[]).find(x=>x.id===id);if(!entry)return;if(memo)entry.memo=memo;else delete entry.memo;saveLS()}
+export function setHarvestLogMemo(sid,id,memo){updateHarvestLog(sid,id,entry=>{if(memo)entry.memo=memo;else delete entry.memo;})}
 export function getActionLogs(sid){return segData.actionLogs[recordKey(sid)]||[]}
+/** 過去データ1件分（作）。連携していた区画はまとめて1件にする。まだ栽培中の区画がある作はnull
+ * @param {string} segId @returns {any} membersは区画ごとの完了記録（完了日の古い順） */
+export function getArchiveEntry(segId){
+  const sids=getLinkedSids(segId);
+  if(sids.some(s=>Object.values(gridState.cells).some(c=>c&&c.segId===s)))return null;
+  const members=sids.map(s=>segData.archived[s]).filter(Boolean).sort((a,b)=>a.completedDate.localeCompare(b.completedDate));
+  if(!members.length)return null;
+  if(members.length===1&&sids.length===1)return {...members[0],members};
+  const first=(/** @type {string} */key)=>members.map(a=>a[key]).filter(Boolean).sort()[0]||null;
+  const last=members[members.length-1];
+  return {...last,members,
+    plantDate:first('plantDate'),sowingDate:first('sowingDate'),germinationDate:first('germinationDate'),plantingDate:first('plantingDate'),harvestStartDate:first('harvestStartDate'),
+    lastLogDate:members.map(a=>a.lastLogDate).filter(Boolean).sort().pop()||null,
+    harvestTotal:harvestTotalStr(last.segId)||null};
+}
+/** @returns {any[]} 過去データの一覧（作ごとに1件） */
+export function getArchiveEntries(){
+  const seen=new Set();
+  return Object.values(segData.archived).map(a=>{const key=cropKey(a.segId);if(seen.has(key))return null;seen.add(key);return getArchiveEntry(a.segId);}).filter(Boolean);
+}
 export function getSummaryMemo(sid){return segData.summaryMemo[recordKey(sid)]||''}
 export function setSummaryMemo(sid,text){segData.summaryMemo[recordKey(sid)]=text;saveLS()}
 export function getMilestoneDate(sid,cropId,ms){const v=getVeg(cropId);if(!v)return null;const tasks=v.phases.flatMap(p=>p.tasks).filter(t=>t.milestone===ms);for(const t of tasks){const state=getTaskState(sid,t.id);if(state.doneDates&&state.doneDates.length){const iso=dispToISO(state.doneDates[0].date);if(iso)return iso;}}return null}
@@ -244,10 +351,10 @@ export function getWeeklyYieldComparisonData(sid,limit=3){
   };
   const yearOf=/** @param {string} [d] */d=>d?Number(d.slice(0,4)):null;
   const currentTotals=weeklyTotals(getHarvestLogs(sid));
-  const seen=new Set([recordKey(sid)]);
+  const seen=new Set([cropKey(sid)]);
   const candidates=[];
   Object.values(segData.segs).forEach(s=>{
-    const key=recordKey(s.id);
+    const key=cropKey(s.id);
     if(compareGroupOf(s.crop)!==myGroup||seen.has(key))return;seen.add(key);
     const logs=getHarvestLogs(s.id);
     const lastDate=[...logs].sort((a,b)=>b.date.localeCompare(a.date))[0]?.date||s.plantDate;
@@ -255,7 +362,7 @@ export function getWeeklyYieldComparisonData(sid,limit=3){
     candidates.push({sortDate:lastDate,label:`${yearOf(lastDate)}年（栽培中）`,totals:weeklyTotals(logs)});
   });
   Object.values(segData.archived).forEach(a=>{
-    const key=recordKey(a.segId);
+    const key=cropKey(a.segId);
     if(compareGroupOf(a.cropId)!==myGroup||seen.has(key))return;seen.add(key);
     const logs=getHarvestLogs(a.segId);
     const sortDate=a.completedDate||a.plantDate;
