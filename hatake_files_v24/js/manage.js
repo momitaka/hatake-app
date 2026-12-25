@@ -205,12 +205,15 @@ function buildTaskPhotoBox(task,state,pi){
     input.addEventListener('change',()=>{
       const file=input.files&&input.files[0];if(!file)return;
       box.style.opacity='0.5';box.style.pointerEvents='none';
-      uploadTaskPhoto(recordKey(navState.seg),task.id,/** @type {1|2} */(pi+1),file).then(path2=>{
+      // アップロード中に別の画面へ移っても元の区画に保存する(完了時点のnavState.segは使わない)
+      const sid=navState.seg;
+      uploadTaskPhoto(recordKey(sid),task.id,/** @type {1|2} */(pi+1),file).then(path2=>{
         if(path2){
           
-          const photos=[...(state.photos||[])];photos[pi]=path2;
-          setTaskState(navState.seg,task.id,{photos});
-          renderManage();
+          // もう一方の枠が先に保存されていても消さないよう、保存の直前に読み直す
+          const photos=[...getTaskState(sid,task.id).photos];photos[pi]=path2;
+          setTaskState(sid,task.id,{photos});
+          if(navState.seg===sid)renderManage();
         }else{
           box.style.opacity='1';box.style.pointerEvents='auto';
           showAlert('写真のアップロードに失敗しました。通信環境を確認して再度お試しください。');
@@ -727,8 +730,9 @@ export function renderHarvestTab(el,seg){
       rowPhotoInput.addEventListener('change',()=>{
         const file=rowPhotoInput.files&&rowPhotoInput.files[0];if(!file)return;
         photoBox.style.opacity='0.5';photoBox.style.pointerEvents='none';
-        uploadHarvestPhoto(recordKey(navState.seg),h.id,file).then(path=>{
-          if(path){setHarvestLogPhoto(navState.seg,h.id,path);renderManage();}
+        const sid=navState.seg;
+        uploadHarvestPhoto(recordKey(sid),h.id,file).then(path=>{
+          if(path){setHarvestLogPhoto(sid,h.id,path);if(navState.seg===sid)renderManage();}
           else{photoBox.style.opacity='1';photoBox.style.pointerEvents='auto';showAlert('写真のアップロードに失敗しました。通信環境を確認して再度お試しください。');}
         });
       });

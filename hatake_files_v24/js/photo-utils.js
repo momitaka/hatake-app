@@ -2,7 +2,7 @@
 // ===== TSK-58: 収穫ログ写真の圧縮・Supabase Storageアップロード/削除 =====
 // 個人版は本人の、マーケット版はログインユーザーのアクセストークンで
 // Supabase Storage REST APIを直接叩く（db.jsのfetch方式に合わせ、supabase-jsクライアントは使わない）。
-import { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_TABLE, DB_ID } from './state.js';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_TABLE, DB_ID, segData } from './state.js';
 import { marketAuth, waitForSave } from './db.js';
 import { IS_OWNER_MODE, getOwnerSession } from './owner-session.js';
 
@@ -17,6 +17,16 @@ function _scopePrefix(){
   if(SUPABASE_TABLE==='app_data')return `app_data/${DB_ID}`;
   if(!marketAuth.userId)return null;
   return `user_records/${marketAuth.userId}`;
+}
+
+/** 工程表・収穫記録のどこかが今も参照している写真のパス。連携を解除した区画は同じファイルを共有するため、
+ * 参照が残る写真は消さない（消すと残った側の写真が欠ける・TSK-142の子タスク）
+ * @returns {Set<string>} */
+export function referencedPhotoPaths(){
+  const used=/** @type {Set<string>} */(new Set());
+  Object.values(segData.tasks).forEach(tasks=>Object.values(tasks||{}).forEach(/** @param {any} t */t=>(t.photos||[]).forEach(/** @param {string} p */p=>{if(p)used.add(p);})));
+  Object.values(segData.harvestLogs).forEach(logs=>(logs||[]).forEach(/** @param {any} h */h=>{if(h.photoPath)used.add(h.photoPath);}));
+  return used;
 }
 
 /** @param {File} file @returns {Promise<Blob>} 長辺1280px程度・JPEG品質70%程度に圧縮する */
@@ -47,7 +57,7 @@ export async function uploadHarvestPhoto(segKey,harvestId,file){
   const scope=_scopePrefix();if(!scope)return null;
   try{
     const blob=await compressImage(file);
-    const path=`${scope}/${segKey}/${harvestId}.jpg`;
+    const path=`${scope}/${segKey}/${harvestId}_${Date.now()}.jpg`;
     const res=await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`,{
       method:'POST',
       headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+await _authToken(),'Content-Type':'image/jpeg','x-upsert':'true'},
@@ -63,7 +73,7 @@ export async function uploadTaskPhoto(segKey,taskId,slot,file){
   const scope=_scopePrefix();if(!scope)return null;
   try{
     const blob=await compressImage(file);
-    const path=`${scope}/${segKey}/${taskId}_${slot}.jpg`;
+    const path=`${scope}/${segKey}/${taskId}_${slot}_${Date.now()}.jpg`;
     const res=await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`,{
       method:'POST',
       headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+await _authToken(),'Content-Type':'image/jpeg','x-upsert':'true'},
@@ -94,6 +104,7 @@ export async function deleteHarvestPhoto(path){
   if(!path)return;
   // データ側の参照が残ったまま写真だけ消えないよう、保存できていない時は消さない
   if(IS_OWNER_MODE&&!(await waitForSave()))return;
+  if(referencedPhotoPaths().has(path))return;
   try{
     await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`,{
       method:'DELETE',
@@ -114,7 +125,8 @@ export async function deleteHarvestPhotosForSeg(segKey){
     });
     if(!listRes.ok)return;
     const files=await listRes.json();
-    const paths=(files||[]).map(/** @param {{name:string}} f */f=>`${scope}/${segKey}/${f.name}`);
+    const used=referencedPhotoPaths();
+    const paths=(files||[]).map(/** @param {{name:string}} f */f=>`${scope}/${segKey}/${f.name}`).filter(/** @param {string} p */p=>!used.has(p));
     if(!paths.length)return;
     await fetch(`${SUPABASE_URL}/storage/v1/object/${BUCKET}`,{
       method:'DELETE',
