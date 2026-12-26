@@ -23,14 +23,29 @@ export function youtubeVideoId(url){
   const m=url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/);
   return m?m[1]:null;
 }
+/** 「YouTubeで見る」のリンク先。開始位置などを保つため登録されたURLをそのまま使う。
+ * YouTubeのhttp(s)のURLとして読めない値は、動画IDから組み直す
+ * @param {string} url @param {string} id @returns {string} */
+export function youtubeWatchUrl(url,id){
+  const s=url.trim();
+  try{
+    const u=new URL(/^[a-z][a-z0-9+.-]*:/i.test(s)?s:'https://'+s);
+    if(/^https?:$/.test(u.protocol)&&/(^|\.)(youtube\.com|youtu\.be)$/.test(u.hostname))return u.href;
+  }catch{}
+  return 'https://www.youtube.com/watch?v='+id;
+}
 export function renderBasicTab(el,veg){
   const heading=document.createElement('div');heading.className='progress-wrap';heading.innerHTML=`<div class="progress-label"><div class="progress-title">${veg?vegIconHtml(veg,18):''} ${veg?veg.name:'不明'} 基礎知識</div></div>`;el.appendChild(heading);
   const wrap=document.createElement('div');wrap.style.cssText='padding:12px 10px';
   const ytId=youtubeVideoId(veg&&veg.referenceUrl);
   if(ytId){
-    const frame=document.createElement('div');frame.style.cssText='margin-bottom:16px;border-radius:10px;overflow:hidden;aspect-ratio:16/9;background:#000';
+    const frame=document.createElement('div');frame.style.cssText='margin-bottom:8px;border-radius:10px;overflow:hidden;aspect-ratio:16/9;background:#000';
     frame.innerHTML=`<iframe src="https://www.youtube.com/embed/${ytId}" style="width:100%;height:100%;border:none" allowfullscreen loading="lazy"></iframe>`;
     wrap.appendChild(frame);
+    const link=document.createElement('a');link.className='btn';link.href=youtubeWatchUrl(veg.referenceUrl,ytId);link.target='_blank';link.rel='noopener';
+    link.style.cssText='width:100%;padding:8px;margin-bottom:16px;text-decoration:none';
+    link.innerHTML='<i class="ti ti-brand-youtube"></i>YouTubeで見る';
+    wrap.appendChild(link);
   }
   const resolved=resolveBasicInfo(veg);
   const bi=resolved.bi;
